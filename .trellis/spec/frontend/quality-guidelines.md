@@ -1,51 +1,50 @@
 # Quality Guidelines
 
-> Code quality standards for frontend development.
+> Current quality tooling and review expectations.
 
----
+## Tooling
 
-## Overview
+- ESLint uses `@antfu/eslint-config` with `formatters: true` and `solid: true` in
+  `eslint.config.ts`.
+- `simple-git-hooks` runs `pnpm lint-staged` before commits.
+- `lint-staged` runs `eslint --fix` on every staged file, including Markdown;
+  documentation must pass the formatter too.
+- `pnpm compile` runs TypeScript with `--noEmit`.
+- Firefox and Chrome production builds are separate WXT commands.
 
-<!--
-Document your project's quality standards here.
+## Required Checks
 
-Questions to answer:
-- What patterns are forbidden?
-- What linting rules do you enforce?
-- What are your testing requirements?
-- What code review standards apply?
--->
+For frontend changes, run checks proportional to the touched code:
 
-(To be filled by the team)
+```sh
+vp run compile
+vp exec eslint <changed-files>
+```
 
----
+Run `vp run build:firefox` for extension entrypoint, WXT, styling, or build
+configuration changes. Run the Chrome build when cross-browser behavior changes.
 
-## Forbidden Patterns
+## Testing
 
-<!-- Patterns that should never be used and why -->
+No test runner, test script, or test files exist. Do not claim automated test
+coverage. Add the smallest runnable regression check when non-trivial behavior is
+introduced; choose a test framework only when the project has enough behavior to
+need one.
 
-(To be filled by the team)
+## Review Checklist
 
----
+- Code uses Solid APIs and JSX conventions.
+- Browser-specific behavior remains Firefox-first; Chrome parity is checked when
+  relevant.
+- TypeScript compilation passes.
+- Changed files pass the installed ESLint configuration.
+- New dependencies solve a demonstrated need not covered by Solid, WXT, browser
+  APIs, or installed packages.
+- UI changes preserve semantic HTML and basic keyboard accessibility.
 
-## Required Patterns
+## Avoid
 
-<!-- Patterns that must always be used -->
-
-(To be filled by the team)
-
----
-
-## Testing Requirements
-
-<!-- What level of testing is expected -->
-
-(To be filled by the team)
-
----
-
-## Code Review Checklist
-
-<!-- What reviewers should check -->
-
-(To be filled by the team)
+- React APIs in Solid code.
+- Editing generated `.wxt/` output.
+- New tooling or abstractions without a current use.
+- Reporting lint, compile, build, or test success without running that check.

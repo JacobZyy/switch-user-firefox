@@ -1,51 +1,53 @@
 # Type Safety
 
-> Type safety patterns in this project.
-
----
+> Current TypeScript patterns in this project.
 
 ## Overview
 
-<!--
-Document your project's type safety conventions here.
+All frontend source and configuration code uses TypeScript. `tsconfig.json`
+extends WXT's generated configuration and configures Solid JSX:
 
-Questions to answer:
-- What type system do you use?
-- How are types organized?
-- What validation library do you use?
-- How do you handle type inference?
--->
+```json
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
+  }
+}
+```
 
-(To be filled by the team)
-
----
+`pnpm compile` runs `tsc --noEmit`.
 
 ## Type Organization
 
-<!-- Where types are defined, shared types vs local types -->
+- Keep types beside their only consumer.
+- No shared type directory or public type contract exists.
+- Prefer inference for values and components when the type is clear.
+- Create shared types only when multiple files consume the same contract.
 
-(To be filled by the team)
+## Runtime Validation
 
----
+No validation library or untrusted input boundary exists yet. TypeScript types do
+not replace runtime validation when external API, storage, message, or user input
+is introduced.
 
-## Validation
+## Existing Assertion
 
-<!-- Runtime validation patterns (Zod, Yup, io-ts, etc.) -->
+`entrypoints/popup/main.tsx` uses one non-null assertion at the fixed HTML mount
+boundary:
 
-(To be filled by the team)
+```tsx
+render(() => <App />, document.getElementById('root')!)
+```
 
----
+The matching `id="root"` is declared in `entrypoints/popup/index.html`. This
+assertion is specific to that bundled HTML contract, not a general preference for
+assertions.
 
-## Common Patterns
+## Avoid
 
-<!-- Type utilities, generics, type guards -->
-
-(To be filled by the team)
-
----
-
-## Forbidden Patterns
-
-<!-- any, type assertions, etc. -->
-
-(To be filled by the team)
+- `any` when a concrete or `unknown` type can describe the value.
+- Type assertions used to bypass an unresolved contract.
+- Shared type files for types with one consumer.
+- Changing generated `.wxt/` types directly.

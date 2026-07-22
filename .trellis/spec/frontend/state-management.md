@@ -1,51 +1,34 @@
 # State Management
 
-> How state is managed in this project.
+> Current state-management conventions in this project.
 
----
+## Current State
 
-## Overview
+The popup is static. The repository contains no local state, shared state, URL
+state, persisted browser state, API state, or state-management dependency.
 
-<!--
-Document your project's state management conventions here.
+## Decision Order
 
-Questions to answer:
-- What state management solution do you use?
-- How is local vs global state decided?
-- How do you handle server state?
-- What are the patterns for derived state?
--->
+When state first becomes necessary, use the smallest Solid or browser-platform
+primitive that meets the concrete requirement:
 
-(To be filled by the team)
+1. Keep state in the component that owns it.
+2. Pass values to nearby consumers before introducing shared state.
+3. Use browser extension storage only for data that must survive reloads or be
+   shared across extension contexts.
+4. Add a state library only after native Solid and browser APIs measurably fall
+   short.
 
----
-
-## State Categories
-
-<!-- Local state, global state, server state, URL state -->
-
-(To be filled by the team)
-
----
-
-## When to Use Global State
-
-<!-- Criteria for promoting state to global -->
-
-(To be filled by the team)
-
----
+This order is a constraint against speculative infrastructure, not evidence of an
+existing state architecture.
 
 ## Server State
 
-<!-- How server data is cached and synchronized -->
+No server communication exists. There is no cache, synchronization, retry, or
+request lifecycle convention.
 
-(To be filled by the team)
+## Avoid
 
----
-
-## Common Mistakes
-
-<!-- State management mistakes your team has made -->
-
-(To be filled by the team)
+- Global stores for popup-local values.
+- Persisting derived values that can be computed from source state.
+- Adding a state or query dependency before a real caller needs it.

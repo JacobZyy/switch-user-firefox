@@ -1,51 +1,35 @@
-# Hook Guidelines
+# Reactive Logic Guidelines
 
-> How hooks are used in this project.
+> Current reactive-logic patterns in this Solid project.
 
----
+## Current State
 
-## Overview
+No custom reactive helpers, data fetching, effects, signals, or reusable stateful
+logic exist in the repository. React-style hooks are not part of the current
+codebase.
 
-<!--
-Document your project's hook conventions here.
+## Solid Conventions
 
-Questions to answer:
-- What custom hooks do you have?
-- How do you handle data fetching?
-- What are the naming conventions?
-- How do you share stateful logic?
--->
-
-(To be filled by the team)
-
----
-
-## Custom Hook Patterns
-
-<!-- How to create and structure custom hooks -->
-
-(To be filled by the team)
-
----
+- Use Solid primitives when reactive logic becomes necessary; do not add React
+  hooks such as `useState` or `useEffect`.
+- Keep logic in its only consumer until reuse is real.
+- Add a reusable helper only after checking existing entrypoints and components
+  for equivalent behavior.
 
 ## Data Fetching
 
-<!-- How data fetching is handled (React Query, SWR, etc.) -->
+No data-fetching library or request pattern is installed or demonstrated. Do not
+add a server-state dependency preemptively. Establish a pattern when the first
+real API or browser-extension data flow is implemented.
 
-(To be filled by the team)
+## Naming
 
----
+No naming convention exists for custom reactive helpers. Follow Solid ecosystem
+terminology and the chosen primitive when the first helper is added; do not copy
+React's `use*` convention by default.
 
-## Naming Conventions
+## Avoid
 
-<!-- Hook naming rules (use*, etc.) -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- Hook-related mistakes your team has made -->
-
-(To be filled by the team)
+- React hook APIs in Solid components.
+- Wrapper helpers around a single Solid primitive without reuse.
+- Documentation examples presented as repository code when no such code exists.
