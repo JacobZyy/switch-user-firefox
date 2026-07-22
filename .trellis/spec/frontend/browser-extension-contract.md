@@ -69,6 +69,9 @@ interface StoredExternalSession {
   legacy sync storage once; all new writes target local storage.
 - Manifest permissions are `storage`, `cookies`, and `activeTab`, plus the exact
   target/API hosts declared in `wxt.config.ts`.
+- Firefox alone declares required data collection for `authenticationInfo`,
+  `personallyIdentifyingInfo`, and `websiteContent`. Remote login lookups
+  exchange UID/nickname and authentication/cookie data, so `none` is false.
 
 ## 4. Validation & Error Matrix
 
@@ -85,15 +88,17 @@ interface StoredExternalSession {
 | Account save fails after cookie writes               | Restore previous cookie pair; report failure; do not reload        |
 | Managed live account is expired on initialize        | Remove both cookies and external session, then reload captured tab |
 | PPU or persistent UID recovery cookie expired        | Remove stale record and reject restore                             |
+| Firefox data declaration is missing or uses `none`   | Reject release verification; restore the exact required categories |
 
 ## 5. Good / Base / Bad Cases
 
 - Good: a managed UID is selected on a target subdomain; fresh credentials are
   written in order, TTL renews, and the original tab ID reloads.
-- Base: the target tab has no login cookie; the account list still loads and add,
-  import, and account selection remain available.
+- Base: Chrome omits Firefox-specific settings; the target tab has no login
+  cookie, while add, import, and account selection remain available.
 - Bad: `evilzhuanzhuan.com` must not pass the hostname check; an imported legacy
-  `ppu` may be accepted for compatibility but must disappear after normalization.
+  `ppu` may be accepted for compatibility but must disappear after normalization;
+  Firefox must not declare `required: ['none']`.
 
 ## 6. Tests Required
 
@@ -104,7 +109,8 @@ interface StoredExternalSession {
   and secret-free export.
 - `vp run compile` and changed-file ESLint must pass.
 - Build both browsers and assert the generated manifest version, action key,
-  reserved command, exact permissions/hosts, popup, navbar hint, and icons.
+  reserved command, exact permissions/hosts, popup, navbar hint, icons, exact
+  Firefox data categories, and absence of Firefox-specific settings in Chrome.
 - Real API/cookie flows require a manual browser smoke; unavailable browsers or
   internal APIs must be recorded as unverified.
 
@@ -128,3 +134,27 @@ await browser.tabs.reload(capturedTabId)
 
 The wrong version accepts lookalike hosts, mixes milliseconds with cookie epoch
 seconds, and can reload a different tab after the async lookup completes.
+
+Wrong Firefox declaration:
+
+```ts
+const firefoxSettings = {
+  data_collection_permissions: {
+    required: ['none'],
+  },
+}
+```
+
+Correct Firefox declaration:
+
+```ts
+const firefoxSettings = {
+  data_collection_permissions: {
+    required: [
+      'authenticationInfo',
+      'personallyIdentifyingInfo',
+      'websiteContent',
+    ],
+  },
+}
+```
