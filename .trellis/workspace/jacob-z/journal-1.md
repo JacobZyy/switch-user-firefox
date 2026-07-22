@@ -71,3 +71,38 @@ Documented repository-backed WXT and Solid frontend conventions, including struc
 ### Next Steps
 
 - None - task complete
+
+## Session 3: Rebuild cross-browser quick login extension
+
+**Date**: 2026-07-22
+**Task**: Rebuild cross-browser quick login extension
+**Branch**: `main`
+
+### Summary
+
+Researched the legacy login flow, rebuilt it as a credential-safe WXT core, redesigned the Solid/daisyUI popup, generated Chrome MV3 and Firefox MV2 packages, and documented the executable browser contract.
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash      | Message       |
+| --------- | ------------- |
+| `55825f0` | (see git log) |
+| `75b406b` | (see git log) |
+| `dac6fea` | (see git log) |
+| `b273962` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
