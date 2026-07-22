@@ -13,14 +13,15 @@ Update it when new patterns become established.
 
 ## Guidelines Index
 
-| Guide                                             | Description                                | Status  |
-| ------------------------------------------------- | ------------------------------------------ | ------- |
-| [Directory Structure](./directory-structure.md)   | Module organization and file layout        | Current |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition     | Current |
-| [Hook Guidelines](./hook-guidelines.md)           | Reactive logic and data fetching           | Current |
-| [State Management](./state-management.md)         | Local, shared, persisted, and server state | Current |
-| [Quality Guidelines](./quality-guidelines.md)     | Tooling, checks, testing, and review       | Current |
-| [Type Safety](./type-safety.md)                   | TypeScript patterns and validation         | Current |
+| Guide                                                         | Description                                   | Status  |
+| ------------------------------------------------------------- | --------------------------------------------- | ------- |
+| [Directory Structure](./directory-structure.md)               | Module organization and file layout           | Current |
+| [Component Guidelines](./component-guidelines.md)             | Component patterns, props, composition        | Current |
+| [Hook Guidelines](./hook-guidelines.md)                       | Reactive logic and data fetching              | Current |
+| [State Management](./state-management.md)                     | Local, shared, persisted, and server state    | Current |
+| [Quality Guidelines](./quality-guidelines.md)                 | Tooling, checks, testing, and review          | Current |
+| [Type Safety](./type-safety.md)                               | TypeScript patterns and validation            | Current |
+| [Browser Extension Contract](./browser-extension-contract.md) | Login, storage, cookie, and manifest contract | Current |
 
 ---
 

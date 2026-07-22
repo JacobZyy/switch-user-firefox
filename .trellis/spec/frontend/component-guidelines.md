@@ -1,57 +1,38 @@
 # Component Guidelines
 
-> Current Solid component patterns in this project.
+> Current Solid component and interaction patterns.
 
-## Overview
+## Root Component
 
-The repository currently has one component,
-`entrypoints/popup/App.tsx`. It uses a plain Solid function component, JSX, and
-utility classes. No props or component composition conventions have emerged yet.
+`entrypoints/popup/App.tsx` is the only component. Export it as a default named
+function and keep the render entrypoint in `main.tsx`. Do not split static
+one-use fragments into components merely to shorten the file.
 
-## Component Structure
+The component consumes safe account/session summaries from `login-core.ts`; it
+must never receive or render PPU credential material.
 
-- Export the root component as a default named function.
-- Return JSX directly when no setup logic is needed.
-- Keep the render entrypoint separate from the UI component.
+## Styling
 
-```tsx
-// entrypoints/popup/App.tsx
-export default function App() {
-  return (
-    <main class="min-w-72 bg-base-200 p-4">
-      <section class="card bg-base-100 shadow-sm">
-        {/* content */}
-      </section>
-    </main>
-  )
-}
-```
+- Use JSX `class`, Tailwind utilities, and daisyUI component classes.
+- Define semantic colors through the custom daisyUI theme in `style.css`; avoid
+  raw palette utilities in markup.
+- Keep only cross-element behavior and the identity rail in global CSS.
+- Preserve the 360 px popup width and reduced-motion override.
 
-`entrypoints/popup/main.tsx` imports `App` and mounts it with Solid's `render`.
+## Interaction and Accessibility
 
-## Props Conventions
-
-No component currently accepts props. Keep types local to the component until a
-type has multiple consumers. Prefer Solid's type inference; introduce an explicit
-props type when props first exist.
-
-## Styling Patterns
-
-- Use JSX `class`, not React's `className`.
-- Use Tailwind utility classes and daisyUI component classes in markup.
-- Keep global CSS in the entrypoint stylesheet. `style.css` currently imports
-  Tailwind and registers daisyUI.
-- No CSS Modules, CSS-in-JS, or component-specific stylesheet pattern exists.
-
-## Accessibility
-
-Use semantic HTML already demonstrated by `<main>`, `<section>`, and `<h1>`.
-No interactive controls exist yet, so keyboard, focus, and labeling conventions
-are not established.
+- Account selection is a native `<button>` so click, Enter, Space, disabled, and
+  focus behavior are browser-native.
+- Use `<details>` plus a focusable `<summary>` for copy/delete secondary actions.
+- Pair inputs with labels and group add fields in a `<fieldset>`.
+- Persistent errors and unsupported-domain states use `role="alert"`; transient
+  completion messages use a polite live region.
+- Every icon-only or ambiguous action requires an `aria-label`, and all custom
+  focus states must remain visible.
 
 ## Avoid
 
-- Do not introduce React APIs or `className`; this is a Solid project.
-- Do not add a component abstraction for one static use.
-- Do not claim a props, event, or composition convention without repository
-  evidence.
+- React APIs or `className`.
+- Click handlers on non-interactive `<div>` elements.
+- Hidden right-click-only actions.
+- Rendering API strings with `innerHTML`.

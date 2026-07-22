@@ -2,33 +2,35 @@
 
 > Current state-management conventions in this project.
 
-## Current State
+## State Ownership
 
-The popup is static. The repository contains no local state, shared state, URL
-state, persisted browser state, API state, or state-management dependency.
+- Popup-only state (`loading`, form values, pending action, notice, visible
+  error) uses local Solid signals.
+- Managed account records and the recoverable external session use
+  `browser.storage.local` through `adapters.ts`.
+- `browser.storage.sync` is read only by the one-time legacy migration. New writes
+  never target sync storage.
+- The live identity is derived from the active tab's `PPU` cookie on every popup
+  open. There is no persisted selected-account field.
+- API identity data is fetched fresh for add and every switch; there is no client
+  cache or retry layer.
 
-## Decision Order
+## Persisted Records
 
-When state first becomes necessary, use the smallest Solid or browser-platform
-primitive that meets the concrete requirement:
+The local keys remain compatible with the legacy extension:
 
-1. Keep state in the component that owns it.
-2. Pass values to nearby consumers before introducing shared state.
-3. Use browser extension storage only for data that must survive reloads or be
-   shared across extension contexts.
-4. Add a state library only after native Solid and browser APIs measurably fall
-   short.
+- `users`: normalized `Record<uid, Account>` without PPU credentials.
+- `otherUser`: one credential-bearing external session required for restore.
+- `_migratedFromSync`: boolean one-time migration marker.
 
-This order is a constraint against speculative infrastructure, not evidence of an
-existing state architecture.
+Storage parsing occurs in `login-core.ts`; storage adapters deliberately return
+`unknown`.
 
-## Server State
+## Update Rules
 
-No server communication exists. There is no cache, synchronization, retry, or
-request lifecycle convention.
-
-## Avoid
-
-- Global stores for popup-local values.
-- Persisting derived values that can be computed from source state.
-- Adding a state or query dependency before a real caller needs it.
+- Import skips existing UIDs rather than overwriting them.
+- Batch add persists each successful UID before moving to the next. Build a new
+  account map before each save so a failed write cannot leak into the next save.
+- Derived current/expired/status values are not separately persisted.
+- Do not introduce a global state library while the popup remains the only
+  consumer.

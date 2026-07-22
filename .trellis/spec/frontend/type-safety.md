@@ -1,53 +1,50 @@
 # Type Safety
 
-> Current TypeScript patterns in this project.
+> Current TypeScript and runtime-validation patterns.
 
-## Overview
+## Compiler Contract
 
-All frontend source and configuration code uses TypeScript. `tsconfig.json`
-extends WXT's generated configuration and configures Solid JSX:
+`tsconfig.json` extends WXT's strict generated configuration and enables Solid
+JSX. `allowImportingTsExtensions` is enabled because the Node 24 regression check
+imports the same TypeScript core module executed by WXT.
 
 ```json
 {
-  "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "solid-js",
+    "allowImportingTsExtensions": true
   }
 }
 ```
 
-`pnpm compile` runs `tsc --noEmit`.
-
 ## Type Organization
 
-- Keep types beside their only consumer.
-- No shared type directory or public type contract exists.
-- Prefer inference for values and components when the type is clear.
-- Create shared types only when multiple files consume the same contract.
+- Keep types beside their only owner.
+- Export `Account` and safe snapshot types from `login-core.ts` because the UI
+  consumes them.
+- Keep credential-bearing `LoginIdentity` and `StoredExternalSession` private to
+  the core.
+- Use WXT's `Browser` types at the adapter boundary; do not create a local browser
+  API facsimile.
 
 ## Runtime Validation
 
-No validation library or untrusted input boundary exists yet. TypeScript types do
-not replace runtime validation when external API, storage, message, or user input
-is introduced.
+Fetch responses, storage values, import JSON, tabs, and cookies cross runtime
+boundaries. Adapters return `unknown` where the platform cannot prove the payload;
+the core narrows with `isRecord`, string, finite-number, and schema checks before
+constructing domain objects.
 
-## Existing Assertion
+Type assertions do not replace validation. The accepted assertions are:
 
-`entrypoints/popup/main.tsx` uses one non-null assertion at the fixed HTML mount
-boundary:
-
-```tsx
-render(() => <App />, document.getElementById('root')!)
-```
-
-The matching `id="root"` is declared in `entrypoints/popup/index.html`. This
-assertion is specific to that bundled HTML contract, not a general preference for
-assertions.
+- JSON parsing to `unknown`.
+- Event-target narrowing where the DOM event type cannot infer the input element.
+- The fixed root mount assertion in `main.tsx`, backed by `index.html`.
 
 ## Avoid
 
-- `any` when a concrete or `unknown` type can describe the value.
-- Type assertions used to bypass an unresolved contract.
-- Shared type files for types with one consumer.
-- Changing generated `.wxt/` types directly.
+- `any`, ignored TypeScript errors, or unchecked API casts.
+- Exporting credential-bearing types to the UI.
+- Editing generated `.wxt/` declarations.
+- Removing `.ts` from imports used by the direct Node check without changing its
+  execution contract.

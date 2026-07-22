@@ -4,47 +4,44 @@
 
 ## Tooling
 
-- ESLint uses `@antfu/eslint-config` with `formatters: true` and `solid: true` in
-  `eslint.config.ts`.
-- `simple-git-hooks` runs `pnpm lint-staged` before commits.
-- `lint-staged` runs `eslint --fix` on every staged file, including Markdown;
-  documentation must pass the formatter too.
-- `pnpm compile` runs TypeScript with `--noEmit`.
-- Firefox and Chrome production builds are separate WXT commands.
+- ESLint uses `@antfu/eslint-config` with `formatters: true` and `solid: true`.
+- `simple-git-hooks` runs `pnpm lint-staged`; lint-staged runs installed ESLint
+  with `--fix` on staged files.
+- `vp run compile` runs TypeScript with `--noEmit`.
+- `vp run check:core` runs the dependency-free Node 24 TypeScript regression
+  check. It is a runnable check, not a test-runner suite.
+- Chrome MV3 and Firefox MV2 have separate WXT build and zip commands.
 
 ## Required Checks
 
-For frontend changes, run checks proportional to the touched code:
+For core, popup, manifest, or styling changes, run:
 
 ```sh
+vp run check:core
 vp run compile
 vp exec eslint <changed-files>
+vp run build:chrome
+vp run build:firefox
 ```
 
-Run `vp run build:firefox` for extension entrypoint, WXT, styling, or build
-configuration changes. Run the Chrome build when cross-browser behavior changes.
+Run both `zip:*` commands for a deliverable. Assert generated manifest versions,
+action keys, reserved commands, exact permissions/hosts, and icon mappings rather
+than trusting build success alone.
 
-## Testing
+## Regression Check
 
-No test runner, test script, or test files exist. Do not claim automated test
-coverage. Add the smallest runnable regression check when non-trivial behavior is
-introduced; choose a test framework only when the project has enough behavior to
-need one.
+Keep `login-core.check.ts` free of test-framework dependencies. New pure core
+rules or bug fixes must add an assertion there when they can be exercised without
+browser effects. Current required assertions cover hostname matching, batch UID
+parsing, PPU parsing, strict response-code parsing, 2/7 day retention, import
+validation, and credential stripping.
 
 ## Review Checklist
 
-- Code uses Solid APIs and JSX conventions.
-- Browser-specific behavior remains Firefox-first; Chrome parity is checked when
-  relevant.
-- TypeScript compilation passes.
-- Changed files pass the installed ESLint configuration.
-- New dependencies solve a demonstrated need not covered by Solid, WXT, browser
-  APIs, or installed packages.
-- UI changes preserve semantic HTML and basic keyboard accessibility.
-
-## Avoid
-
-- React APIs in Solid code.
-- Editing generated `.wxt/` output.
-- New tooling or abstractions without a current use.
-- Reporting lint, compile, build, or test success without running that check.
+- Solid and semantic JSX conventions are preserved.
+- External values remain `unknown` until runtime validation.
+- No credential reaches UI, logs, account storage, or exports.
+- Cookie writes are awaited in `PPU` then `uid` order and target the captured tab.
+- Chrome and Firefox manifests are checked independently.
+- New dependencies solve a demonstrated need.
+- Browser runtime smoke limitations are reported instead of inferred from builds.

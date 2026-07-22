@@ -2,34 +2,45 @@
 
 > Current reactive-logic patterns in this Solid project.
 
-## Current State
+## Popup Pattern
 
-No custom reactive helpers, data fetching, effects, signals, or reusable stateful
-logic exist in the repository. React-style hooks are not part of the current
-codebase.
+`entrypoints/popup/App.tsx` keeps transient interaction state in local
+`createSignal` values and derives read-only state with `createMemo`. Initial
+browser state is loaded from `onMount`; user-triggered async work remains in
+event handlers.
 
-## Solid Conventions
+```tsx
+const [pending, setPending] = createSignal<string>()
+const controlsLocked = createMemo(() => pending() !== undefined)
 
-- Use Solid primitives when reactive logic becomes necessary; do not add React
-  hooks such as `useState` or `useEffect`.
-- Keep logic in its only consumer until reuse is real.
-- Add a reusable helper only after checking existing entrypoints and components
-  for equivalent behavior.
+onMount(() => void initialize())
+```
+
+Capture signal values before passing an async closure through an untracked helper.
+This keeps Solid's dependency model explicit and satisfies the installed
+reactivity lint rule.
+
+## Async Actions
+
+The local `perform` helper provides one pending-operation gate and visible error
+path. It does not contain login behavior. Core use cases remain Promise-returning
+functions in `login-core.ts`.
+
+- Disable conflicting controls while `pending` is set.
+- Convert unknown errors to user-facing text at the UI boundary.
+- Keep success handling in the initiating event so refresh/close behavior is
+  visible.
+- Do not add a query library, global store, or custom hook for this single popup.
 
 ## Data Fetching
 
-No data-fetching library or request pattern is installed or demonstrated. Do not
-add a server-state dependency preemptively. Establish a pattern when the first
-real API or browser-extension data flow is implemented.
-
-## Naming
-
-No naming convention exists for custom reactive helpers. Follow Solid ecosystem
-terminology and the chosen primitive when the first helper is added; do not copy
-React's `use*` convention by default.
+UI code does not call `fetch`, cookies, tabs, or extension storage directly.
+`App.tsx` calls core use cases; `login-core.ts` validates values returned by
+`adapters.ts`.
 
 ## Avoid
 
-- React hook APIs in Solid components.
-- Wrapper helpers around a single Solid primitive without reuse.
-- Documentation examples presented as repository code when no such code exists.
+- React hooks such as `useState` and `useEffect`.
+- Reading Solid signals inside untracked async callbacks when the value can be
+  captured at the event boundary.
+- Wrapper helpers around a single primitive without reuse.

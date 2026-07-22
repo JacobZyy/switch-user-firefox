@@ -4,42 +4,44 @@
 
 ## Overview
 
-The project is a small, single-package WXT extension. Browser surfaces live under
-`entrypoints/`, following WXT's file-based entrypoint convention. There is no
-shared component, hook, utility, asset, or test directory yet.
+The project is a small, single-package WXT extension. Browser surfaces follow
+WXT's file-based `entrypoints/` convention. Surface-specific UI, use cases, and
+browser effects stay together until a second surface creates real reuse.
 
 ## Directory Layout
 
 ```text
 entrypoints/
 └── popup/
-    ├── App.tsx       # Popup UI root
-    ├── index.html    # Popup HTML shell
-    ├── main.tsx      # Solid render entrypoint and global CSS import
-    └── style.css     # Tailwind and daisyUI setup plus global styles
-eslint.config.ts      # Antfu ESLint configuration
-tsconfig.json         # WXT TypeScript configuration extension
-wxt.config.ts         # WXT modules and Vite plugins
+    ├── App.tsx                  # Solid UI and popup-local interaction state
+    ├── adapters.ts             # wxt/browser, fetch, cookie, and storage effects
+    ├── login-core.ts            # Validated models and ordered login use cases
+    ├── login-core.check.ts      # Node 24 runnable core regression check
+    ├── index.html               # Popup HTML and Firefox manifest metadata
+    ├── main.tsx                 # Solid render entrypoint
+    └── style.css                # Tailwind, daisyUI theme, and global popup CSS
+public/
+└── icon-*.png                   # WXT-discovered extension icons
+eslint.config.ts                 # Existing Antfu ESLint configuration
+tsconfig.json                    # WXT TypeScript configuration extension
+wxt.config.ts                    # Manifest, WXT modules, and Vite plugins
 ```
 
 ## Module Organization
 
-- Keep each browser surface under `entrypoints/<surface>/`.
-- Keep surface-only files beside that surface. Existing example:
-  `entrypoints/popup/` owns its HTML, render entrypoint, root component, and CSS.
-- No convention exists yet for shared modules. Add a shared directory only when
-  code is reused by multiple entrypoints or components.
+- `App.tsx` owns only presentation and native browser UI such as file selection,
+  clipboard, and Blob download.
+- `login-core.ts` owns domain rules, external-data validation, account/session
+  normalization, TTL calculation, and operation ordering.
+- `adapters.ts` owns endpoint, cookie, storage-key, and `wxt/browser` constants.
+  It returns external payloads as `unknown` for core validation.
+- Keep the runnable check beside the core it protects. Do not add a test folder or
+  framework until more independent test files demonstrate the need.
+- Add a shared directory only after code is consumed by more than one surface.
 
 ## Naming Conventions
 
-- Component files use PascalCase: `entrypoints/popup/App.tsx`.
-- Entry and style files use lowercase conventional names: `main.tsx`,
-  `index.html`, and `style.css`.
-- Configuration files use tool-standard names: `wxt.config.ts`,
-  `eslint.config.ts`, and `tsconfig.json`.
-
-## Reference
-
-`entrypoints/popup/` is the only implemented module and therefore the canonical
-layout example. Do not infer feature-folder or shared-library conventions until
-the repository contains such code.
+- Components use PascalCase; surface modules and entry files use lowercase
+  kebab-case or tool-standard names.
+- Configuration files keep their tool-standard names.
+- Generated `.wxt/` and `.output/` files are never implementation sources.
