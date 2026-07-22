@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/07-22-init-wxt-solid/research/toolchain.md", "reason": "Use verified WXT, Vite+, Tailwind, and daisyUI versions and command boundaries"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "Follow repository frontend layout guidance"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "Follow TypeScript guidance"}

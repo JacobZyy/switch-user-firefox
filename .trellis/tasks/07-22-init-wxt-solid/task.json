@@ -1,0 +1,33 @@
+{
+  "id": "init-wxt-solid",
+  "name": "init-wxt-solid",
+  "title": "Initialize WXT Solid extension",
+  "description": "Initialize minimal WXT Solid browser extension scaffold with Vite+, Tailwind CSS, and daisyUI while preserving existing tooling.",
+  "status": "in_progress",
+  "dev_type": "feat",
+  "scope": "frontend toolchain and popup scaffold",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "jacob-z",
+  "assignee": "jacob-z",
+  "createdAt": "2026-07-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "wxt.config.ts",
+    "tsconfig.json",
+    "assets/",
+    "entrypoints/"
+  ],
+  "notes": "",
+  "meta": {}
+}
