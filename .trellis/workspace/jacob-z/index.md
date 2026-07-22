@@ -7,9 +7,11 @@
 ## Current Status
 
 <!-- @@@auto:current-status -->
+
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 0
-- **Last Active**: -
+- **Total Sessions**: 1
+- **Last Active**: 2026-07-22
+
 <!-- @@@/auto:current-status -->
 
 ---
@@ -17,9 +19,11 @@
 ## Active Documents
 
 <!-- @@@auto:active-documents -->
-| File | Lines | Status |
-|------|-------|--------|
-| `journal-1.md` | ~0 | Active |
+
+| File           | Lines | Status |
+| -------------- | ----- | ------ |
+| `journal-1.md` | ~43   | Active |
+
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -27,8 +31,11 @@
 ## Session History
 
 <!-- @@@auto:session-history -->
-| # | Date | Title | Commits | Branch |
-|---|------|-------|---------|--------|
+
+| #   | Date       | Title                          | Commits                                    | Branch |
+| --- | ---------- | ------------------------------ | ------------------------------------------ | ------ |
+| 1   | 2026-07-22 | Initialize WXT Solid extension | `a3321c1`, `ff378ea`, `f3cdce9`, `721c937` | `main` |
+
 <!-- @@@/auto:session-history -->
 
 ---
