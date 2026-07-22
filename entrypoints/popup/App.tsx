@@ -365,7 +365,11 @@ export default function App() {
                     placeholder="测试账号昵称"
                     value={nickname()}
                     disabled={controlsLocked() || isBatchInput()}
-                    onInput={event => setNickname(event.currentTarget.value)}
+                    onInput={(event) => {
+                      if (!event.isComposing)
+                        setNickname(event.currentTarget.value)
+                    }}
+                    onCompositionEnd={event => setNickname(event.currentTarget.value)}
                   />
                   <label class="fieldset-label mt-2 cursor-pointer justify-start gap-2">
                     <input

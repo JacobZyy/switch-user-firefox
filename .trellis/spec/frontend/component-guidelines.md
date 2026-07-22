@@ -30,6 +30,28 @@ must never receive or render PPU credential material.
 - Every icon-only or ambiguous action requires an `aria-label`, and all custom
   focus states must remain visible.
 
+## IME-Safe Text Inputs
+
+Do not update a signal-backed `value` while `InputEvent.isComposing` is true.
+Firefox may commit an active CJK composition when JavaScript writes the input's
+value, even when the value is unchanged. Sync the complete value on
+`compositionend`; this also covers browsers that do not emit a final
+non-composing `input` event.
+
+```tsx
+<input
+  value={nickname()}
+  onInput={(event) => {
+    if (!event.isComposing)
+      setNickname(event.currentTarget.value)
+  }}
+  onCompositionEnd={event => setNickname(event.currentTarget.value)}
+/>
+```
+
+Validate changes to this pattern with a native Firefox IME smoke. Synthetic
+`CompositionEvent` dispatch does not exercise the operating system IME.
+
 ## Avoid
 
 - React APIs or `className`.
