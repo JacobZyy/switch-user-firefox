@@ -1,0 +1,44 @@
+{
+  "name": "switch-user-firefox",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.12.4",
+  "description": "Minimal Firefox-first browser extension built with WXT and Solid.",
+  "scripts": {
+    "build:chrome": "wxt build -b chrome",
+    "build:firefox": "wxt build -b firefox",
+    "compile": "tsc --noEmit",
+    "dev:chrome": "wxt -b chrome",
+    "dev:firefox": "wxt -b firefox",
+    "postinstall": "wxt prepare",
+    "prepare": "npx simple-git-hooks",
+    "zip:chrome": "wxt zip -b chrome",
+    "zip:firefox": "wxt zip -b firefox"
+  },
+  "dependencies": {
+    "solid-js": "1.9.12"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^9.2.0",
+    "@tailwindcss/vite": "4.3.3",
+    "@wxt-dev/module-solid": "1.1.4",
+    "daisyui": "5.7.0",
+    "eslint": "^10.7.0",
+    "eslint-plugin-format": "^2.0.1",
+    "eslint-plugin-solid": "^0.14.5",
+    "lint-staged": "^17.1.1",
+    "simple-git-hooks": "^2.13.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "vite": "npm:@voidzero-dev/vite-plus-core@0.2.5",
+    "vite-plus": "0.2.5",
+    "wxt": "0.20.27"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm lint-staged"
+  },
+  "lint-staged": {
+    "*": "eslint --fix"
+  }
+}
