@@ -9,8 +9,8 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
-- **Last Active**: 2026-07-22
+- **Total Sessions**: 4
+- **Last Active**: 2026-07-23
 
 <!-- @@@/auto:current-status -->
 
@@ -22,7 +22,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~109  | Active |
+| `journal-1.md` | ~142  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -34,6 +34,7 @@
 
 | #   | Date       | Title                                       | Commits                                    | Branch |
 | --- | ---------- | ------------------------------------------- | ------------------------------------------ | ------ |
+| 4   | 2026-07-23 | Fix Firefox IME and data consent manifest   | `0271e40`, `25f430f`                       | `main` |
 | 3   | 2026-07-22 | Rebuild cross-browser quick login extension | `55825f0`, `75b406b`, `dac6fea`, `b273962` | `main` |
 | 2   | 2026-07-22 | Document frontend guidelines                | `08f3986`                                  | `main` |
 | 1   | 2026-07-22 | Initialize WXT Solid extension              | `a3321c1`, `ff378ea`, `f3cdce9`, `721c937` | `main` |

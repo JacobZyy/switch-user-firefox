@@ -106,3 +106,36 @@ Researched the legacy login flow, rebuilt it as a credential-safe WXT core, rede
 ### Next Steps
 
 - None - task complete
+
+## Session 4: Fix Firefox IME and data consent manifest
+
+**Date**: 2026-07-23
+**Task**: Fix Firefox IME and data consent manifest
+**Branch**: `main`
+
+### Summary
+
+Preserved Chinese IME composition in the nickname field and declared accurate Firefox data collection categories without changing Chrome output.
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash      | Message       |
+| --------- | ------------- |
+| `0271e40` | (see git log) |
+| `25f430f` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
