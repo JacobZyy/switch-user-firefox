@@ -16,6 +16,9 @@ export default defineConfig({
       ? {
           browser_specific_settings: {
             gecko: {
+              // AMO assigned this ID to signed version 2.0.0; keep it for every update.
+              id: '{7456a5c7-d816-4f16-bc41-19a6a24162a2}',
+              strict_min_version: '140.0',
               data_collection_permissions: {
                 required: [
                   'authenticationInfo',

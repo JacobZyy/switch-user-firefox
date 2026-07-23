@@ -1,7 +1,7 @@
 {
   "name": "switch-user-firefox",
   "type": "module",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "packageManager": "pnpm@10.12.4",
   "description": "Internal Chrome and Firefox extension for switching Zhuanzhuan test users.",
