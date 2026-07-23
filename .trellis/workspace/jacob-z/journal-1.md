@@ -139,3 +139,35 @@ Preserved Chinese IME composition in the nickname field and declared accurate Fi
 ### Next Steps
 
 - None - task complete
+
+## Session 5: 修复 popup 中文输入与账号列表交互
+
+**Date**: 2026-07-23
+**Task**: 修复 popup 中文输入与账号列表交互
+**Branch**: `main`
+
+### Summary
+
+修复 popup 中文输入，改为标签页添加账号并完成后关闭；账号列表支持头像、整行切换、图标复制与删除，并引入 Catppuccin Frappé 和 Iconify。
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash                                       | Message       |
+| ------------------------------------------ | ------------- |
+| `f8c9e4988a75e0d8a9ca7d917ed6cb96c625d812` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

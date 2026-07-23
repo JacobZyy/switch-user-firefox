@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 4
+- **Total Sessions**: 5
 - **Last Active**: 2026-07-23
 
 <!-- @@@/auto:current-status -->
@@ -22,7 +22,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~142  | Active |
+| `journal-1.md` | ~174  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -34,6 +34,7 @@
 
 | #   | Date       | Title                                       | Commits                                    | Branch |
 | --- | ---------- | ------------------------------------------- | ------------------------------------------ | ------ |
+| 5   | 2026-07-23 | 修复 popup 中文输入与账号列表交互           | `f8c9e4988a75e0d8a9ca7d917ed6cb96c625d812` | `main` |
 | 4   | 2026-07-23 | Fix Firefox IME and data consent manifest   | `0271e40`, `25f430f`                       | `main` |
 | 3   | 2026-07-22 | Rebuild cross-browser quick login extension | `55825f0`, `75b406b`, `dac6fea`, `b273962` | `main` |
 | 2   | 2026-07-22 | Document frontend guidelines                | `08f3986`                                  | `main` |
