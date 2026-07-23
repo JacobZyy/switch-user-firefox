@@ -45,6 +45,26 @@ export async function getActiveTab(): Promise<ActiveTab | null> {
   return { id: tab.id, url: tab.url }
 }
 
+export async function getTab(tabId: number): Promise<ActiveTab | null> {
+  try {
+    const tab = await browser.tabs.get(tabId)
+    if (typeof tab.id !== 'number' || typeof tab.url !== 'string')
+      return null
+
+    return { id: tab.id, url: tab.url }
+  }
+  catch {
+    return null
+  }
+}
+
+export async function openAddPage(targetTabId: number): Promise<void> {
+  const url = new URL(browser.runtime.getURL('/popup.html'))
+  url.searchParams.set('view', 'add')
+  url.searchParams.set('targetTabId', String(targetTabId))
+  await browser.tabs.create({ url: url.href })
+}
+
 export async function readLoginCookies(url: string): Promise<LoginCookies> {
   const [session, uid] = await Promise.all([
     browser.cookies.get({ url, name: SESSION_COOKIE }),

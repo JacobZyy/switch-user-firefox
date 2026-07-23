@@ -28,6 +28,14 @@ Run both `zip:*` commands for a deliverable. Assert generated manifest versions,
 action keys, reserved commands, exact permissions/hosts, and icon mappings rather
 than trusting build success alone.
 
+For Iconify styling changes, assert production CSS contains every referenced
+static Lucide selector. Build success without the generated selector does not
+prove the icon will render.
+
+For popup/add-tab routing, also assert production manifests did not gain `tabs`
+or `clipboardWrite`. WXT development manifests may add HMR-only permissions and
+are not release evidence.
+
 ## Regression Check
 
 Keep `login-core.check.ts` free of test-framework dependencies. New pure core
@@ -44,4 +52,9 @@ validation, and credential stripping.
 - Cookie writes are awaited in `PPU` then `uid` order and target the captured tab.
 - Chrome and Firefox manifests are checked independently.
 - New dependencies solve a demonstrated need.
+- Row-wide switch, copy, and delete remain sibling native buttons. Icon-only
+  actions have accessible names; copy/delete do not trigger row switching.
 - Browser runtime smoke limitations are reported instead of inferred from builds.
+- Native IME smoke loads the same extension page as a normal tab, verifies inline
+  preedit and Space commit, then closes or navigates the source target tab and
+  verifies submission fails before network/storage mutation.

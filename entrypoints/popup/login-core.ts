@@ -3,6 +3,7 @@ import {
   fetchLoginResponse,
   fetchMetadataResponse,
   getActiveTab,
+  getTab,
   hasCompletedStorageMigration,
   markStorageMigrationComplete,
   readExternalSessionRaw,
@@ -17,6 +18,8 @@ import {
   writeLoginCookies,
   writeUsersRaw,
 } from './adapters.ts'
+
+export { openAddPage } from './adapters.ts'
 
 const TARGET_HOST = 'zhuanzhuan.com'
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -59,6 +62,7 @@ export type PopupSnapshot
   }
   | {
     supported: true
+    targetTabId: number
     hostname: string
     accounts: Account[]
     currentUid: string | null
@@ -312,8 +316,10 @@ async function migrateLegacyStorage(): Promise<void> {
   }
 }
 
-async function getSupportedTab(): Promise<SupportedTab | null> {
-  const tab = await getActiveTab()
+async function getSupportedTab(targetTabId?: number): Promise<SupportedTab | null> {
+  const tab = targetTabId === undefined
+    ? await getActiveTab()
+    : await getTab(targetTabId)
   if (!tab)
     return null
 
@@ -328,11 +334,16 @@ async function getSupportedTab(): Promise<SupportedTab | null> {
   }
 }
 
-async function requireSupportedTab(): Promise<SupportedTab> {
-  const supportedTab = await getSupportedTab()
+async function requireSupportedTab(targetTabId?: number): Promise<SupportedTab> {
+  const supportedTab = await getSupportedTab(targetTabId)
   if (!supportedTab)
     throw new Error('请在转转页面使用此插件')
   return supportedTab
+}
+
+async function revalidateExplicitTarget(targetTabId?: number): Promise<void> {
+  if (targetTabId !== undefined)
+    await requireSupportedTab(targetTabId)
 }
 
 async function lookupIdentity(query: {
@@ -382,8 +393,8 @@ async function clearSessionForTab(tab: ActiveTab): Promise<void> {
   await reloadTab(tab.id)
 }
 
-export async function initializePopup(): Promise<PopupSnapshot> {
-  const supportedTab = await getSupportedTab()
+export async function initializePopup(targetTabId?: number): Promise<PopupSnapshot> {
+  const supportedTab = await getSupportedTab(targetTabId)
   if (!supportedTab) {
     return {
       supported: false,
@@ -400,7 +411,10 @@ export async function initializePopup(): Promise<PopupSnapshot> {
 
   const currentAccount = currentUid ? accounts[currentUid] : undefined
   if (currentAccount && currentAccount.expiresAt < Date.now()) {
-    await clearSessionForTab(supportedTab.tab)
+    const tab = targetTabId === undefined
+      ? supportedTab.tab
+      : (await requireSupportedTab(targetTabId)).tab
+    await clearSessionForTab(tab)
     currentUid = null
     externalSession = null
     expiredSessionCleared = true
@@ -408,6 +422,7 @@ export async function initializePopup(): Promise<PopupSnapshot> {
 
   return {
     supported: true,
+    targetTabId: supportedTab.tab.id,
     hostname: supportedTab.hostname,
     accounts: sortedAccounts(accounts),
     currentUid,
@@ -435,8 +450,11 @@ function accountFromIdentity(
   }
 }
 
-export async function addAccounts(input: AddAccountsInput): Promise<AddAccountsResult> {
-  await requireSupportedTab()
+export async function addAccounts(
+  input: AddAccountsInput,
+  targetTabId?: number,
+): Promise<AddAccountsResult> {
+  await requireSupportedTab(targetTabId)
   const uidInput = input.uidInput.trim()
   const nickname = input.nickname.trim()
   if (!uidInput && !nickname)
@@ -454,14 +472,17 @@ export async function addAccounts(input: AddAccountsInput): Promise<AddAccountsR
 
     for (const uid of uids) {
       try {
+        await revalidateExplicitTarget(targetTabId)
         const identity = await lookupIdentity({ uid })
         const account = accountFromIdentity(identity, false, Date.now())
         const nextAccounts = { ...accounts, [account.uid]: account }
+        await revalidateExplicitTarget(targetTabId)
         await saveAccounts(nextAccounts)
         accounts = nextAccounts
         added.push(account)
       }
       catch {
+        await revalidateExplicitTarget(targetTabId)
         failed += 1
       }
     }
@@ -469,12 +490,14 @@ export async function addAccounts(input: AddAccountsInput): Promise<AddAccountsR
     return { added, failed }
   }
 
+  await revalidateExplicitTarget(targetTabId)
   const identity = await lookupIdentity({
     uid: uidInput || undefined,
     nickname: nickname || undefined,
   })
   const account = accountFromIdentity(identity, input.resident, Date.now())
   accounts[account.uid] = account
+  await revalidateExplicitTarget(targetTabId)
   await saveAccounts(accounts)
   return { added: [account], failed: 0 }
 }
@@ -540,17 +563,20 @@ export async function switchAccount(uid: string): Promise<Account> {
   return renewed
 }
 
-export async function clearSession(): Promise<void> {
-  const { tab } = await requireSupportedTab()
+export async function clearSession(targetTabId?: number): Promise<void> {
+  const { tab } = await requireSupportedTab(targetTabId)
   await clearSessionForTab(tab)
 }
 
-export async function restoreExternalSession(): Promise<void> {
-  const { tab } = await requireSupportedTab()
+export async function restoreExternalSession(targetTabId?: number): Promise<void> {
+  const supportedTab = await requireSupportedTab(targetTabId)
   const externalSession = await loadExternalSession()
   if (!externalSession)
     throw new Error('没有可恢复的用户')
 
+  const tab = targetTabId === undefined
+    ? supportedTab.tab
+    : (await requireSupportedTab(targetTabId)).tab
   await writeLoginCookies(
     tab.url,
     externalSession.sessionCredential,
@@ -603,8 +629,8 @@ export function parseImportedAccounts(text: string): Account[] {
   })
 }
 
-export async function importAccounts(text: string): Promise<number> {
-  await requireSupportedTab()
+export async function importAccounts(text: string, targetTabId?: number): Promise<number> {
+  await requireSupportedTab(targetTabId)
   const imported = parseImportedAccounts(text)
   const accounts = await loadAccounts()
   let importedCount = 0
@@ -616,6 +642,7 @@ export async function importAccounts(text: string): Promise<number> {
     importedCount += 1
   }
 
+  await revalidateExplicitTarget(targetTabId)
   await saveAccounts(accounts)
   return importedCount
 }

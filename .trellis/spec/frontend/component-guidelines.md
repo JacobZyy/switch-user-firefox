@@ -5,8 +5,9 @@
 ## Root Component
 
 `entrypoints/popup/App.tsx` is the only component. Export it as a default named
-function and keep the render entrypoint in `main.tsx`. Do not split static
-one-use fragments into components merely to shorten the file.
+function with `surface` (`popup` or `add`) and optional `targetTabId` props.
+`main.tsx` parses the static URL mode once and owns the root render. Do not split
+static one-use fragments into components merely to shorten the file.
 
 The component consumes safe account/session summaries from `login-core.ts`; it
 must never receive or render PPU credential material.
@@ -14,43 +15,57 @@ must never receive or render PPU credential material.
 ## Styling
 
 - Use JSX `class`, Tailwind utilities, and daisyUI component classes.
-- Define semantic colors through the custom daisyUI theme in `style.css`; avoid
-  raw palette utilities in markup.
-- Keep only cross-element behavior and the identity rail in global CSS.
+- Load `@catppuccin/daisyui@2.1.1` through
+  `createCatppuccinPlugin('frappe')`; disable built-in daisyUI themes and keep
+  using semantic color utilities.
+- Load `@iconify/tailwind4` with the local `@iconify-json/lucide` collection.
+  Use static icon selectors so production CSS contains only referenced icons;
+  do not add a runtime icon component.
+- Keep only cross-element behavior and surface sizing in global CSS.
 - Preserve the 360 px popup width and reduced-motion override.
 
 ## Interaction and Accessibility
 
-- Account selection is a native `<button>` so click, Enter, Space, disabled, and
-  focus behavior are browser-native.
-- Use `<details>` plus a focusable `<summary>` for copy/delete secondary actions.
+- Each account row uses an absolutely positioned native `<button>` as its full
+  switch target. Nickname copy, UID copy, and delete are sibling icon-only
+  buttons layered above it. Never nest action buttons or make copy/delete bubble
+  into switching.
+- Show the stored portrait with daisyUI `avatar`; use a stable Lucide fallback
+  when it is absent. Keep avatar images decorative because adjacent account text
+  already supplies the accessible identity.
 - Pair inputs with labels and group add fields in a `<fieldset>`.
 - Persistent errors and unsupported-domain states use `role="alert"`; transient
   completion messages use a polite live region.
 - Every icon-only or ambiguous action requires an `aria-label`, and all custom
   focus states must remain visible.
 
-## IME-Safe Text Inputs
+## Firefox Popup IME Boundary
 
-Do not update a signal-backed `value` while `InputEvent.isComposing` is true.
-Firefox may commit an active CJK composition when JavaScript writes the input's
-value, even when the value is unchanged. Sync the complete value on
-`compositionend`; this also covers browsers that do not emit a final
-non-composing `input` event.
+On the supported Zen/Firefox runtime, toolbar popup editors receive raw key
+events but no `compositionstart`, `compositionupdate`, `compositionend`, or
+composition input events. The identical extension page receives complete
+composition events as a normal tab. This failure happens before application
+code; controlled-value guards and synthetic events cannot repair it.
+
+Required CJK text entry therefore belongs to the `add` tab surface. Keep its
+nickname input uncontrolled so Solid also performs no unnecessary value writes
+during a valid native composition:
 
 ```tsx
 <input
-  value={nickname()}
-  onInput={(event) => {
-    if (!event.isComposing)
-      setNickname(event.currentTarget.value)
-  }}
-  onCompositionEnd={event => setNickname(event.currentTarget.value)}
+  onInput={event => setNickname(event.currentTarget.value)}
 />
 ```
 
-Validate changes to this pattern with a native Firefox IME smoke. Synthetic
-`CompositionEvent` dispatch does not exercise the operating system IME.
+After a fully successful submit, reset the fields and close the add tab.
+Partial batch failures stay open with result counts. Do not retain a controlled
+`value` and compensate with `isComposing` or `compositionend`: the end handler's
+signal update still triggers a programmatic value write.
+
+The popup filter may accept UID/Latin input and pasted CJK text, but required
+direct CJK composition must not be placed there. Validate the add tab with a
+native Firefox IME smoke; synthetic `CompositionEvent` dispatch does not
+exercise the operating system IME.
 
 ## Avoid
 

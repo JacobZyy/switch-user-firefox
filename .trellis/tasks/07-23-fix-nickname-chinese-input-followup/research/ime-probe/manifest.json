@@ -1,0 +1,9 @@
+{
+  "manifest_version": 2,
+  "name": "IME Popup Probe",
+  "version": "1.0.0",
+  "browser_action": {
+    "default_title": "IME Probe",
+    "default_popup": "probe.html"
+  }
+}
