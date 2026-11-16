@@ -40,17 +40,6 @@
           }
         ]
       }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -X utf8 .codex/hooks/inject-workflow-state.py",
-            "timeout": 15
-          }
-        ]
-      }
     ]
   }
 }
