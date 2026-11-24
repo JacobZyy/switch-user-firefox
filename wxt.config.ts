@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'wxt'
+import { TARGET_SITE_MATCH_PATTERN } from './shared/site'
 
 export default defineConfig({
   modules: ['@wxt-dev/module-solid'],
@@ -8,7 +9,7 @@ export default defineConfig({
     description: 'Switch Zhuanzhuan test users from the active browser tab.',
     permissions: ['storage', 'cookies', 'activeTab'],
     host_permissions: [
-      '*://*.zhuanzhuan.com/*',
+      TARGET_SITE_MATCH_PATTERN,
       'https://qaguest.zhuanspirit.com/*',
       'http://appqa.zhuaninc.com/*',
     ],

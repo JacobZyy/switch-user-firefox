@@ -8,7 +8,7 @@
   "scripts": {
     "build:chrome": "wxt build -b chrome",
     "build:firefox": "wxt build -b firefox",
-    "check:core": "node entrypoints/popup/login-core.check.ts",
+    "check:core": "node entrypoints/popup/login-core.check.ts && node terminal/monitor.check.ts",
     "compile": "tsc --noEmit",
     "dev:chrome": "wxt -b chrome",
     "dev:firefox": "wxt -b firefox",

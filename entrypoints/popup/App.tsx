@@ -12,6 +12,7 @@ import {
   restoreExternalSession,
   switchAccount,
 } from './login-core'
+import TerminalMonitor from './TerminalMonitor'
 
 export type AppSurface = 'add' | 'popup'
 
@@ -367,6 +368,8 @@ export default function App(props: AppProps) {
                       />
                     </label>
                   </div>
+
+                  <TerminalMonitor tabId={state.targetTabId} disabled={controlsLocked()} />
 
                   <section class="min-h-0 flex-1 overflow-y-auto p-3" aria-label="账号列表">
                     <Show

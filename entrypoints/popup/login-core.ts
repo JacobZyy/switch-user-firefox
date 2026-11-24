@@ -1,4 +1,5 @@
 import type { ActiveTab } from './adapters.ts'
+import { getSupportedUrl } from '../../shared/site.ts'
 import {
   fetchLoginResponse,
   fetchMetadataResponse,
@@ -19,9 +20,9 @@ import {
   writeUsersRaw,
 } from './adapters.ts'
 
+export { isSupportedHostname } from '../../shared/site.ts'
 export { openAddPage } from './adapters.ts'
 
-const TARGET_HOST = 'zhuanzhuan.com'
 const DAY_MS = 24 * 60 * 60 * 1000
 const FRESH_COOKIE_LIFETIME_SECONDS = 7 * 24 * 60 * 60
 
@@ -101,11 +102,6 @@ function finiteNumber(value: unknown): number | undefined {
 
 function accountExpiry(record: Record<string, unknown>): number | undefined {
   return finiteNumber(record.expiresAt) ?? finiteNumber(record.expires)
-}
-
-export function isSupportedHostname(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/\.$/, '')
-  return normalized === TARGET_HOST || normalized.endsWith(`.${TARGET_HOST}`)
 }
 
 export function parseBatchUids(value: string): string[] {
@@ -323,15 +319,8 @@ async function getSupportedTab(targetTabId?: number): Promise<SupportedTab | nul
   if (!tab)
     return null
 
-  try {
-    const url = new URL(tab.url)
-    if (!['http:', 'https:'].includes(url.protocol) || !isSupportedHostname(url.hostname))
-      return null
-    return { tab, hostname: url.hostname }
-  }
-  catch {
-    return null
-  }
+  const url = getSupportedUrl(tab.url)
+  return url ? { tab, hostname: url.hostname } : null
 }
 
 async function requireSupportedTab(targetTabId?: number): Promise<SupportedTab> {
