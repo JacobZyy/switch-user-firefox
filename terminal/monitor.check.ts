@@ -1,82 +1,171 @@
+import type { Browser } from 'wxt/browser'
+import type { Cookie, TerminalCommand, TerminalRequest } from './monitor.ts'
+import assert from 'node:assert/strict'
 import { parseTerminalValue, searchTerminalTypes } from './dictionary.ts'
 
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition)
-    throw new Error(message)
-}
-
-function createStorage() {
-  const values = new Map<string, string>()
-  return {
-    get: (key: string) => ({ [key]: values.get(key) }),
-    set: (entries: Record<string, string>) => {
-      for (const [key, value] of Object.entries(entries))
-        values.set(key, value)
-    },
-    remove: (key: string) => values.delete(key),
-  }
-}
-
-const tabs = new Map([
-  [10, { id: 10, url: 'https://qa.zhuanzhuan.com/' }],
-  [20, { id: 20, url: 'https://qa.zhuanzhuan.com/' }],
-])
+const firstStore = 'firefox-container-1'
+const secondStore = 'firefox-container-2'
+const origin = 'https://qa.zhuanzhuan.com'
+const sibling = 'https://other.zhuanzhuan.com'
+const tabs = new Map([[10, origin], [20, origin], [30, sibling]])
+const settings = new Map<string, unknown>()
+const jar = new Map<string, Cookie>()
+const writes: string[] = []
 const reloads: number[] = []
+let rejectNextName: string | undefined
+
+function put(details: Browser.cookies.SetDetails): Cookie {
+  const { name = '', value = '', storeId = firstStore, path = '/' } = details
+  const domain = details.domain ?? new URL(details.url).hostname
+  const cookie: Cookie = {
+    name,
+    value,
+    storeId,
+    path,
+    domain,
+    hostOnly: details.domain === undefined,
+    secure: details.secure ?? false,
+    httpOnly: details.httpOnly ?? false,
+    sameSite: details.sameSite ?? 'unspecified',
+    expirationDate: details.expirationDate,
+    session: details.expirationDate === undefined,
+  }
+  const key = JSON.stringify([storeId, name, domain, path, cookie.hostOnly])
+  if (cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1000)
+    jar.delete(key)
+  else
+    jar.set(key, cookie)
+  return cookie
+}
+
+function visible({ url, storeId, name }: Browser.cookies.GetAllDetails): Cookie[] {
+  const page = new URL(url!)
+  return [...jar.values()].filter(cookie =>
+    cookie.storeId === storeId && cookie.name === name && (!cookie.secure || page.protocol === 'https:')
+    && (cookie.domain === page.hostname || (!cookie.hostOnly && (page.hostname === cookie.domain.slice(1) || page.hostname.endsWith(cookie.domain))))
+    && (cookie.path === page.pathname || page.pathname.startsWith(cookie.path.endsWith('/') ? cookie.path : `${cookie.path}/`)),
+  )
+}
 
 Object.assign(globalThis, {
   browser: {
-    runtime: { id: 'terminal-monitor-check' },
+    runtime: { id: 'terminal-control-check' },
     tabs: {
-      get: (id: number) => tabs.get(id),
+      get: (id: number) => ({ id, url: `${tabs.get(id)}/app/page` }),
       reload: (id: number) => reloads.push(id),
     },
     cookies: {
-      getAllCookieStores: () => [
-        { id: 'firefox-container-1', tabIds: [10] },
-        { id: 'firefox-container-2', tabIds: [20] },
-      ],
-      get: ({ name, storeId }: { name: string, storeId: string }) => {
-        if (name === 't' && storeId === 'firefox-container-1')
-          return { name, value: '25' }
-        if (name === 'T' && storeId === 'firefox-container-2')
-          return { name, value: '16' }
-        return null
+      getAllCookieStores: () => [{ id: firstStore, tabIds: [10, 30] }, { id: secondStore, tabIds: [20] }],
+      getAll: visible,
+      set: (details: Browser.cookies.SetDetails) => {
+        writes.push(details.name!)
+        if (rejectNextName === details.name) {
+          rejectNextName = undefined
+          throw new Error('cookie write failed')
+        }
+        return put(details)
       },
     },
-    storage: { local: createStorage(), session: createStorage() },
+    storage: { local: {
+      get: (key: string) => ({ [key]: settings.get(key) }),
+      set: (record: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(record))
+          settings.set(key, structuredClone(value))
+      },
+    } },
   },
 })
 
 async function check(): Promise<void> {
-  const {
-    dismissTerminalNotice,
-    getTerminalTab,
-    readTerminalExpectation,
-    readTerminalStatus,
-    setTerminalExpectation,
-  } = await import('./monitor.ts')
+  const { bothMatch, getTerminalTab, readTerminalCookies, readTerminalStatus } = await import('./monitor.ts')
+  const { handleTerminalCommand, repairChangedCookie, restoreTerminalTab } = await import('./control.ts')
+  const tab = (await getTerminalTab(10))!
+  const other = (await getTerminalTab(20))!
+  async function command(command: TerminalCommand, tabId = 10) {
+    const request: TerminalRequest = { type: 'terminal-control', tabId, storeId: tabId === 20 ? secondStore : firstStore, origin: tabs.get(tabId)!, command }
+    await handleTerminalCommand(request)
+  }
+  async function assertPair(value: string, page = tab) {
+    assert(bothMatch(await readTerminalCookies(page.url, page.storeId), value), `Expected both cookies to equal ${value}`)
+  }
+  function changed(cookie: Cookie, removed = false) {
+    return repairChangedCookie({ cookie, removed, cause: 'explicit' })
+  }
 
-  assert(searchTerminalTypes('190')[0]?.value === '190', 'Exact T value should appear first')
-  assert(searchTerminalTypes('质检 工作台')[0]?.value === '285', 'Search should match business and meaning')
-  assert(searchTerminalTypes('ZAI_DOUBAO')[0]?.value === '284', 'Search should ignore case')
-  assert(parseTerminalValue(' 999999 ') === '999999', 'Unlisted numeric T should be accepted')
-  assert(parseTerminalValue('190.5') === undefined, 'Non-integer T should be rejected')
+  assert.equal(searchTerminalTypes('190')[0]?.value, '190')
+  assert.equal(searchTerminalTypes('质检 工作台')[0]?.value, '285')
+  assert.equal(searchTerminalTypes('ZAI_DOUBAO')[0]?.value, '284')
+  assert(searchTerminalTypes('').length > 200)
+  assert.equal(parseTerminalValue(' 999999 '), '999999')
+  assert.equal(parseTerminalValue('190.5'), undefined)
 
-  const first = await getTerminalTab(10)
-  const second = await getTerminalTab(20)
-  assert(first && second, 'Both fixture tabs must resolve to a store')
-  await setTerminalExpectation(first, '190')
-  const firstStatus = await readTerminalStatus(first, await readTerminalExpectation(first))
-  const secondStatus = await readTerminalStatus(second, await readTerminalExpectation(second))
-  assert(firstStatus.cookies[0]?.value === '25' && firstStatus.mismatch, 'Read the first container and flag the mismatch')
-  assert(secondStatus.cookies[0]?.value === '16' && secondStatus.expected === undefined, 'The second container should read its own T and settings')
+  const existing = { url: origin, domain: '.zhuanzhuan.com', path: '/app', secure: true, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 3000 } as const
+  const original = put({ ...existing, name: 't', value: '25' })
+  put({ url: origin, name: 't', storeId: secondStore, value: '16' })
+  for (const name of ['PPU', 'uid', 'T'])
+    put({ url: origin, name, value: 'untouched' })
 
-  await dismissTerminalNotice(first, '190')
-  assert((await readTerminalStatus(first, '190')).dismissed, 'A dismissed notice should be hidden on its tab')
-  assert(!(await readTerminalStatus(second, '190')).dismissed, 'Dismissing one tab should leave the other alone')
-  await setTerminalExpectation(first, '999999')
-  assert(!(await readTerminalStatus(first, '999999')).dismissed, 'A new expectation should rearm the notice')
-  assert(reloads.length === 0, 'Monitoring must leave the page loaded')
+  settings.set(`terminal-monitor:${firstStore}:${origin}`, '190')
+  await restoreTerminalTab(10)
+  assert.equal((await readTerminalStatus(tab)).suggested, '190')
+  assert.equal(writes.length, 0, 'A legacy read-only expectation must not enable writes')
+
+  rejectNextName = 'zz_t'
+  await assert.rejects(command({ action: 'apply', value: '190', hold: true }), /write failed/)
+  assert.deepEqual(await readTerminalCookies(tab.url, firstStore), [original], 'Roll back the first write if its companion fails')
+  await command({ action: 'apply', value: '190', hold: false })
+  await assertPair('190')
+  const pair = await readTerminalCookies(tab.url, firstStore)
+  for (const cookie of pair)
+    assert.deepEqual(cookie, { ...original, name: cookie.name, value: '190' }, 'Preserve scope and attributes, including for the missing companion')
+  await changed(put({ ...existing, name: 't', value: '25' }))
+  await restoreTerminalTab(10)
+  assert.equal((await readTerminalCookies(tab.url, firstStore))[0]?.value, '25', 'A one-time apply stops after writing')
+  await assert.rejects(command({ action: 'reload', value: '190' }), /重新应用/)
+
+  await command({ action: 'apply', value: '190', hold: true })
+  const shadow = { url: origin, path: '/app', name: 't', value: '25' }
+  for (const name of ['t', 'zz_t'])
+    await changed(put({ ...existing, name, value: '25' }))
+  await changed(put(shadow))
+  await assertPair('190')
+  await changed(put({ ...existing, name: 'zz_t', expirationDate: 1 }), true)
+  await assertPair('190')
+  const beforeOwnEvent = writes.length
+  await changed((await readTerminalCookies(tab.url, firstStore))[0]!)
+  assert.equal(writes.length, beforeOwnEvent, 'A correction must not re-trigger writes')
+  assert.equal((await readTerminalCookies(other.url, secondStore))[0]?.value, '16')
+  assert.equal((await readTerminalStatus(other)).setting, undefined)
+  assert.deepEqual(reloads, [], 'Applying and repairing never reloads')
+
+  await command({ action: 'apply', value: '999999', hold: true })
+  await changed(put({ ...existing, name: 'zz_t', value: '190' }))
+  await assertPair('999999')
+  await command({ action: 'reload', value: '999999' })
+  assert.deepEqual(reloads, [10], 'Only an explicit request should reload')
+  await command({ action: 'release' })
+  await changed(put({ ...existing, name: 'zz_t', value: '25' }))
+  assert.equal((await readTerminalCookies(tab.url, firstStore)).find(cookie => cookie.name === 'zz_t')?.value, '25')
+
+  await command({ action: 'apply', value: '190', hold: true })
+  await command({ action: 'apply', value: '15', hold: true }, 30)
+  assert.equal((await readTerminalStatus(tab)).setting?.scopes, undefined, 'The latest target owns a shared domain cookie')
+  await restoreTerminalTab(10)
+  assert.equal((await readTerminalCookies(tab.url, firstStore)).find(cookie => cookie.name === 'zz_t')?.value, '15')
+  await command({ action: 'apply', value: '16', hold: true }, 20)
+  await assertPair('16', other)
+  assert.equal((await readTerminalCookies(other.url, secondStore)).every(cookie => cookie.hostOnly && cookie.path === '/'), true)
+  await command({ action: 'release' }, 20)
+  for (const name of ['t', 'zz_t'])
+    put({ url: origin, storeId: secondStore, name, expirationDate: 1 })
+  await command({ action: 'apply', value: '190', hold: false }, 20)
+  await assertPair('190', other)
+  put({ url: origin, storeId: secondStore, name: 't', expirationDate: 1 })
+  await command({ action: 'apply', value: '15', hold: false }, 20)
+  await assertPair('15', other)
+  assert(writes.every(name => name === 't' || name === 'zz_t'))
+  assert([...jar.values()].filter(cookie => ['PPU', 'uid', 'T'].includes(cookie.name)).every(cookie => cookie.value === 'untouched'))
+  await assert.rejects(handleTerminalCommand({ type: 'terminal-control', tabId: 30, origin, storeId: firstStore, command: { action: 'apply', hold: true, value: '15' } }), /页面或容器/)
 }
 
 void check()

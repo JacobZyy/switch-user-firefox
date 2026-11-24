@@ -304,10 +304,10 @@ export function findTerminalType(value: string): TerminalType | undefined {
   return terminalTypes.find(terminal => terminal.value === value)
 }
 
-export function searchTerminalTypes(input: string): TerminalType[] {
+export function searchTerminalTypes(input: string): readonly TerminalType[] {
   const query = input.trim().toLowerCase()
   if (!query)
-    return []
+    return terminalTypes
 
   const terms = query.split(/\s+/)
   const matches = terminalTypes.filter(({ value, businessType, meaning }) => {

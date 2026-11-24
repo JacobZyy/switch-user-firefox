@@ -1,63 +1,137 @@
-import type { TerminalStatus } from '../../terminal/monitor'
+import type { TerminalCommand, TerminalStatus } from '../../terminal/monitor'
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { browser } from 'wxt/browser'
 import { findTerminalType, parseTerminalValue, searchTerminalTypes } from '../../terminal/dictionary'
-import {
-  clearTerminalNotice,
-  dismissTerminalNotice,
-  getTerminalTab,
-  isTerminalCookieChange,
-  NOTICE_KEY_PREFIX,
-  readTerminalExpectation,
-  readTerminalStatus,
-  setTerminalExpectation,
-} from '../../terminal/monitor'
+import { bothMatch, getTerminalTab, isTerminalCookieChange, readTerminalStatus, sendTerminalCommand, settingsKey, terminalNames } from '../../terminal/monitor'
 
 interface TerminalMonitorProps {
   tabId: number
   disabled: boolean
 }
 
+function TerminalDictionary(props: { selected: string, onPick: (value: string) => void, onClose: () => void }) {
+  const [query, setQuery] = createSignal('')
+  const matches = createMemo(() => searchTerminalTypes(query()))
+  let search!: HTMLInputElement
+  let list!: HTMLUListElement
+  onMount(() => search.focus())
+
+  return (
+    <div
+      id="terminal-dictionary"
+      class="space-y-1 rounded-box border border-base-300 bg-base-200 p-2"
+      onKeyDown={(event) => {
+        if (event.isComposing)
+          return
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          props.onClose()
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          const buttons = Array.from(list.querySelectorAll('button'))
+          const index = buttons.findIndex(button => button === document.activeElement)
+          if (event.key === 'ArrowUp' && index <= 0)
+            search.focus()
+          else
+            buttons[Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))]?.focus()
+        }
+      }}
+    >
+      <input
+        ref={search}
+        class="input input-sm w-full"
+        type="search"
+        aria-label="搜索终端字典"
+        placeholder="搜索编号、业务或终端名称"
+        autocomplete="off"
+        onInput={event => setQuery(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (!event.isComposing && event.key === 'Enter' && matches()[0]) {
+            event.preventDefault()
+            props.onPick(matches()[0]!.value)
+          }
+        }}
+      />
+      <ul ref={list} class="max-h-24 overflow-y-auto" aria-label="终端字典">
+        <For each={matches()} fallback={<li class="px-2 py-1.5 text-xs text-base-content/65">没有匹配的终端</li>}>
+          {item => (
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-baseline gap-2 rounded-field px-1.5 py-1 text-left text-xs hover:bg-base-300 focus-visible:bg-base-300"
+                aria-pressed={props.selected === item.value}
+                onClick={() => props.onPick(item.value)}
+              >
+                <span class="data-type w-9 shrink-0 font-semibold text-primary">{item.value}</span>
+                <span class="min-w-0 flex-1">
+                  {item.meaning}
+                  <Show when={item.businessType !== '无' && item.businessType !== item.meaning}>
+                    <span class="ml-1.5 text-base-content/60">{item.businessType}</span>
+                  </Show>
+                </span>
+                <Show when={props.selected === item.value}><span aria-hidden="true" class="icon-[lucide--check] shrink-0 text-primary" /></Show>
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  )
+}
+
 export default function TerminalMonitor(props: TerminalMonitorProps) {
   const [status, setStatus] = createSignal<TerminalStatus>()
   const [draft, setDraft] = createSignal('')
-  const [searching, setSearching] = createSignal(false)
+  const [dictionaryOpen, setDictionaryOpen] = createSignal(false)
+  const [hold, setHold] = createSignal(false)
   const [pending, setPending] = createSignal(false)
-  const [readError, setReadError] = createSignal<string>()
-  const [actionError, setActionError] = createSignal<string>()
-  let monitorDetails!: HTMLDetailsElement
+  const [readError, setReadError] = createSignal('')
+  const [actionError, setActionError] = createSignal('')
+  const [applied, setApplied] = createSignal('')
   let valueInput!: HTMLInputElement
+  let dictionaryButton!: HTMLButtonElement
   let readVersion = 0
-
-  const expectedDraft = createMemo(() => parseTerminalValue(draft()))
-  const matches = createMemo(() => searchTerminalTypes(draft()))
-  const warning = createMemo(() => status()?.mismatch === true && !status()?.dismissed)
-  const actualText = createMemo(() => {
+  const value = createMemo(() => parseTerminalValue(draft()))
+  const disabled = () => props.disabled || pending() || !status()
+  const holding = () => Boolean(status()?.setting?.scopes)
+  const canReload = () => Boolean(applied() && applied() === value() && bothMatch(status()?.cookies ?? [], applied()))
+  const readings = createMemo(() => {
     const current = status()
     if (!current)
       return readError() ? '读取失败' : '读取中…'
-    if (current.cookies.length === 0)
-      return '未找到 T Cookie'
-
-    return current.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join(' / ')
+    return terminalNames.map((name) => {
+      const values = new Set(current.cookies.filter(cookie => cookie.name === name).map(cookie => cookie.value))
+      return `${name}=${[...values].join('/') || '未设置'}`
+    }).join(' · ')
   })
-  const disabled = () => props.disabled || pending()
 
   async function refreshStatus(): Promise<void> {
     const version = ++readVersion
     try {
       const tab = await getTerminalTab(props.tabId)
       if (!tab)
-        throw new Error('无法定位当前标签页的 Cookie 容器')
-
-      const next = await readTerminalStatus(tab, await readTerminalExpectation(tab))
-      if (version === readVersion) {
-        if (next.mismatch && !next.dismissed && !warning())
-          monitorDetails.open = true
-
-        setStatus(next)
-        setReadError()
+        throw new Error('无法定位当前页面的 Cookie 容器')
+      const next = await readTerminalStatus(tab)
+      if (version !== readVersion)
+        return
+      const old = status()
+      if (old?.tab.url.origin !== tab.url.origin || old.tab.storeId !== tab.storeId) {
+        setDraft(next.suggested ?? next.cookies[0]?.value ?? '')
+        setHold(Boolean(next.setting?.scopes))
+        setApplied('')
+        setActionError('')
+        setDictionaryOpen(false)
       }
+      else {
+        if (old.suggested !== next.suggested && draft() === old.suggested)
+          setDraft(next.suggested ?? '')
+        if (Boolean(old.setting?.scopes) !== Boolean(next.setting?.scopes))
+          setHold(Boolean(next.setting?.scopes))
+      }
+      setStatus(next)
+      setReadError('')
     }
     catch (error) {
       if (version === readVersion) {
@@ -67,29 +141,39 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
     }
   }
 
-  async function perform(action: (current: TerminalStatus) => Promise<void>): Promise<void> {
+  async function perform(command: TerminalCommand): Promise<void> {
     const current = status()
     if (!current || disabled())
       return
-
     setPending(true)
-    setActionError()
+    setDictionaryOpen(false)
+    setActionError('')
+    setApplied('')
     try {
-      await action(current)
-      await refreshStatus()
+      await sendTerminalCommand(current.tab, command)
+      if (command.action === 'apply')
+        setApplied(command.value)
     }
     catch (error) {
       setActionError(error instanceof Error ? error.message : 'T 值操作失败')
+      setHold(Boolean(current.setting?.scopes))
     }
     finally {
+      await refreshStatus()
       setPending(false)
     }
   }
 
-  function selectValue(value: string): void {
-    valueInput.value = value
-    setDraft(value)
-    setSearching(false)
+  function changeHold(checked: boolean): void {
+    setHold(checked)
+    const current = status()
+    const target = value()
+    if (!checked && holding()) {
+      void perform({ action: 'release' })
+    }
+    else if (checked && current && target && (current.setting?.value === target || bothMatch(current.cookies, target))) {
+      void perform({ action: 'apply', hold: true, value: target })
+    }
   }
 
   onMount(() => {
@@ -99,24 +183,17 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
     }
     const onStorageChange: Parameters<typeof browser.storage.onChanged.addListener>[0] = (changes, area) => {
       const tab = status()?.tab
-      if (
-        tab && (
-          (area === 'local' && tab.monitorKey in changes)
-          || (area === 'session' && `${NOTICE_KEY_PREFIX}${tab.id}` in changes)
-        )
-      ) {
+      if (tab && area === 'local' && settingsKey(tab.storeId) in changes)
         void refreshStatus()
-      }
     }
     const onTabUpdate: Parameters<typeof browser.tabs.onUpdated.addListener>[0] = (tabId, change) => {
-      if (tabId === props.tabId && change.status === 'complete')
+      if (tabId === props.tabId && (change.url || change.status === 'complete'))
         void refreshStatus()
     }
     browser.cookies.onChanged.addListener(onCookieChange)
     browser.storage.onChanged.addListener(onStorageChange)
     browser.tabs.onUpdated.addListener(onTabUpdate)
     void refreshStatus()
-
     onCleanup(() => {
       readVersion++
       browser.cookies.onChanged.removeListener(onCookieChange)
@@ -126,130 +203,98 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   })
 
   return (
-    <details ref={monitorDetails} class="collapse collapse-arrow shrink-0 rounded-none border-b border-base-300 bg-base-100">
+    <details class="collapse collapse-arrow shrink-0 rounded-none border-b border-base-300 bg-base-100">
       <summary class="collapse-title flex min-h-0 items-center gap-2 py-2 pr-9 pl-3 text-sm">
-        <span class="shrink-0 font-medium">T 值监控</span>
-        <span class="truncate text-xs text-base-content/65" aria-live="polite">{actualText()}</span>
-        <Show when={warning()}>
-          <span class="shrink-0 text-xs text-warning">与预期不符</span>
+        <span class="shrink-0 font-medium">当前 T 值</span>
+        <span class="data-type truncate text-xs text-base-content/65" title={readings()}>{readings()}</span>
+        <Show when={holding()}>
+          <span class="ml-auto shrink-0 text-xs text-primary">{`保持 ${status()?.setting?.value}`}</span>
         </Show>
       </summary>
-      <div class="collapse-content max-h-72 overflow-y-auto px-3 text-sm">
+      <div class="collapse-content max-h-80 space-y-2 overflow-y-auto px-3 text-sm">
         <Show when={readError()}>
-          <div class="flex items-center gap-2 py-2">
-            <p class="text-error" role="alert">{readError()}</p>
+          <div class="flex items-center gap-2">
+            <span role="alert" class="text-error">{readError()}</span>
             <button type="button" class="btn btn-ghost btn-xs" onClick={() => void refreshStatus()}>重试</button>
           </div>
         </Show>
-
-        <Show when={status()?.expected}>
-          {expected => (
-            <div class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span class="font-medium">{`监控预期 ${expected()}`}</span>
-              <span class="text-xs text-base-content/65">{findTerminalType(expected())?.meaning}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs ml-auto"
-                disabled={disabled()}
-                onClick={() => void perform(current => setTerminalExpectation(current.tab))}
-              >
-                停止监控
-              </button>
-            </div>
-          )}
-        </Show>
-
-        <Show when={status()?.mismatch && status()} keyed>
-          {current => (
-            <div class="mb-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                disabled={disabled()}
-                onClick={() => void perform(async ({ tab, expected }) => {
-                  if (current.dismissed) {
-                    await clearTerminalNotice(tab.id)
-                  }
-                  else if (expected !== undefined) {
-                    await dismissTerminalNotice(tab, expected)
-                  }
-                })}
-              >
-                {current.dismissed ? '恢复提醒' : '暂不提醒'}
-              </button>
-            </div>
-          )}
-        </Show>
-
-        <form
-          class="space-y-2 pt-1"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const value = expectedDraft()
-            if (value !== undefined) {
-              setSearching(false)
-              void perform(current => setTerminalExpectation(current.tab, value))
-            }
-          }}
-        >
-          <label class="block text-xs font-medium" for="terminal-value">预期 T 值</label>
-          <input
-            ref={valueInput}
-            id="terminal-value"
-            type="search"
-            class="input input-sm w-full"
-            autocomplete="off"
-            placeholder="输入数值，或搜索业务和含义"
-            disabled={disabled()}
-            onInput={(event) => {
-              setDraft(event.currentTarget.value)
-              setSearching(true)
+        <div class="space-y-1">
+          <label for="terminal-value" class="text-xs font-medium">目标 T 值</label>
+          <div class="flex gap-2">
+            <input
+              ref={valueInput}
+              id="terminal-value"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              class="input input-sm data-type min-w-0 flex-1"
+              placeholder="输入数字"
+              value={draft()}
+              disabled={disabled()}
+              onInput={(event) => {
+                setDraft(event.currentTarget.value)
+                setApplied('')
+                setActionError('')
+              }}
+            />
+            <button
+              type="button"
+              ref={dictionaryButton}
+              class="btn btn-soft btn-sm"
+              aria-expanded={dictionaryOpen()}
+              aria-controls="terminal-dictionary"
+              disabled={disabled()}
+              onClick={() => setDictionaryOpen(!dictionaryOpen())}
+            >
+              <span class="icon-[lucide--search]" aria-hidden="true" />
+              查字典
+            </button>
+          </div>
+          <Show when={draft().trim()}>
+            <div class="text-xs text-base-content/65">{value() ? findTerminalType(value()!)?.meaning ?? '自定义 T 值' : '请输入数字 T 值'}</div>
+          </Show>
+        </div>
+        <Show when={dictionaryOpen()}>
+          <TerminalDictionary
+            selected={draft()}
+            onClose={() => {
+              setDictionaryOpen(false)
+              dictionaryButton.focus()
+            }}
+            onPick={(picked) => {
+              setDraft(picked)
+              setApplied('')
+              setActionError('')
+              setDictionaryOpen(false)
+              valueInput.focus()
             }}
           />
-          <Show when={searching() && matches().length > 0}>
-            <ul class="list max-h-32 overflow-y-auto rounded-box border border-base-300" aria-label="终端字典搜索结果">
-              <For each={matches()}>
-                {match => (
-                  <li class="list-row block p-0">
-                    <button
-                      type="button"
-                      class="flex w-full items-start gap-2 rounded-box px-2 py-1.5 text-left hover:bg-base-200 focus-visible:bg-base-200"
-                      disabled={disabled()}
-                      onClick={() => selectValue(match.value)}
-                    >
-                      <span class="data-type shrink-0 text-xs">{match.value}</span>
-                      <span class="min-w-0">
-                        <span class="block text-xs">{match.meaning}</span>
-                        <span class="block text-xs text-base-content/65">{match.businessType}</span>
-                      </span>
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-          <Show when={searching() && draft().trim() && expectedDraft() === undefined && matches().length === 0}>
-            <p class="text-xs text-base-content/65">没有匹配的终端</p>
-          </Show>
-          <Show when={!searching() && findTerminalType(draft())}>
-            {terminal => (
-              <p class="text-xs text-base-content/65">
-                {terminal().meaning}
-                {' '}
-                ·
-                {' '}
-                {terminal().businessType}
-              </p>
-            )}
-          </Show>
-          <button type="submit" class="btn btn-primary btn-sm" disabled={!status() || disabled() || expectedDraft() === undefined}>
-            {status()?.expected === undefined ? '开始监控' : '更新监控'}
-          </button>
-        </form>
-
-        <Show when={actionError()}>
-          <p class="mt-2 text-error" role="alert">{actionError()}</p>
         </Show>
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" role="switch" class="toggle toggle-primary toggle-sm" checked={hold()} disabled={disabled()} onChange={event => changeHold(event.currentTarget.checked)} />
+            持续保持
+          </label>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            disabled={disabled() || !value()}
+            onClick={() => {
+              const target = value()
+              if (target)
+                void perform({ action: 'apply', value: target, hold: hold() })
+            }}
+          >
+            {hold() && !holding() ? '应用并保持' : '应用'}
+          </button>
+        </div>
+        <Show when={canReload()}>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span role="status" class="text-success">{`已应用 ${applied()}`}</span>
+            <button type="button" class="btn btn-ghost btn-xs" disabled={disabled()} onClick={() => void perform({ action: 'reload', value: applied() })}>刷新当前页</button>
+          </div>
+        </Show>
+        <Show when={actionError()}><p role="alert" class="text-xs text-error">{actionError()}</p></Show>
       </div>
     </details>
   )
