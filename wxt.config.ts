@@ -2,21 +2,11 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'wxt'
 import { TARGET_SITE_MATCH_PATTERN } from './shared/site'
 
-const icons = {
-  16: 'icon-16.png',
-  32: 'icon-32.png',
-  48: 'icon-48.png',
-  64: 'icon-64.png',
-  128: 'icon-128.png',
-}
-
 export default defineConfig({
   modules: ['@wxt-dev/module-solid'],
   manifest: ({ browser, manifestVersion }) => ({
     name: 'Switch User',
     description: 'Switch Zhuanzhuan test users from the active browser tab.',
-    icons,
-    [manifestVersion === 3 ? 'action' : 'browser_action']: { default_icon: icons },
     permissions: ['storage', 'cookies', 'activeTab'],
     host_permissions: [
       TARGET_SITE_MATCH_PATTERN,
