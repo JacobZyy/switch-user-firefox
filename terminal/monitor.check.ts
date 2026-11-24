@@ -53,7 +53,6 @@ async function check(): Promise<void> {
     getTerminalTab,
     readTerminalExpectation,
     readTerminalStatus,
-    reloadTerminalTab,
     setTerminalExpectation,
   } = await import('./monitor.ts')
 
@@ -77,10 +76,7 @@ async function check(): Promise<void> {
   assert(!(await readTerminalStatus(second, '190')).dismissed, 'Dismissing one tab should leave the other alone')
   await setTerminalExpectation(first, '999999')
   assert(!(await readTerminalStatus(first, '999999')).dismissed, 'A new expectation should rearm the notice')
-  assert(reloads.at(0) === undefined, 'Monitoring must leave the page loaded')
-
-  await reloadTerminalTab(first)
-  assert(reloads.length === 1 && reloads[0] === 10, 'A requested refresh should reload its tab once')
+  assert(reloads.length === 0, 'Monitoring must leave the page loaded')
 }
 
 void check()

@@ -10,7 +10,6 @@ import {
   NOTICE_KEY_PREFIX,
   readTerminalExpectation,
   readTerminalStatus,
-  reloadTerminalTab,
   setTerminalExpectation,
 } from '../../terminal/monitor'
 
@@ -129,7 +128,7 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   return (
     <details ref={monitorDetails} class="collapse collapse-arrow shrink-0 rounded-none border-b border-base-300 bg-base-100">
       <summary class="collapse-title flex min-h-0 items-center gap-2 py-2 pr-9 pl-3 text-sm">
-        <span class="shrink-0 font-medium">T 值</span>
+        <span class="shrink-0 font-medium">T 值监控</span>
         <span class="truncate text-xs text-base-content/65" aria-live="polite">{actualText()}</span>
         <Show when={warning()}>
           <span class="shrink-0 text-xs text-warning">与预期不符</span>
@@ -163,17 +162,6 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
         <Show when={status()?.mismatch && status()} keyed>
           {current => (
             <div class="mb-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                class="btn btn-sm"
-                disabled={disabled()}
-                onClick={() => void perform(async ({ tab }) => {
-                  await reloadTerminalTab(tab)
-                  window.close()
-                })}
-              >
-                刷新当前页
-              </button>
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"

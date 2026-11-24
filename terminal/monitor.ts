@@ -1,6 +1,6 @@
 import type { Browser } from 'wxt/browser'
 import { browser } from 'wxt/browser'
-import { getTab, reloadTab } from '../entrypoints/popup/adapters.ts'
+import { getTab } from '../entrypoints/popup/adapters.ts'
 import { getSupportedUrl, isSupportedHostname } from '../shared/site.ts'
 import { parseTerminalValue } from './dictionary.ts'
 
@@ -105,12 +105,4 @@ export async function dismissTerminalNotice(previous: TerminalTab, expected: str
 
 export async function clearTerminalNotice(tabId: number): Promise<void> {
   return browser.storage.session.remove(noticeKey(tabId))
-}
-
-export async function reloadTerminalTab(previous: TerminalTab): Promise<void> {
-  const tab = await requireCurrentTerminalTab(previous)
-  if (tab.url.href !== previous.url.href)
-    throw new Error('页面已变更，请确认后刷新')
-
-  return reloadTab(tab.id)
 }
