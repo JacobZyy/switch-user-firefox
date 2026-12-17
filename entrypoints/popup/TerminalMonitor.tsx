@@ -5,7 +5,7 @@ import { findTerminalType, parseTerminalValue, searchTerminalTypes } from '../..
 import { bothMatch, getTerminalTab, isTerminalCookieChange, readTerminalStatus, sendTerminalCommand, settingsKey, terminalNames } from '../../terminal/monitor'
 
 interface TerminalMonitorProps {
-  tabId: number
+  tabId?: number
   disabled: boolean
 }
 
@@ -83,6 +83,8 @@ function TerminalDictionary(props: { selected: string, onPick: (value: string) =
 
 export default function TerminalMonitor(props: TerminalMonitorProps) {
   const [status, setStatus] = createSignal<TerminalStatus>()
+  const [unsupportedTab, setUnsupportedTab] = createSignal(false)
+  const unavailable = () => props.tabId === undefined || unsupportedTab()
   const [draft, setDraft] = createSignal('')
   const [dictionaryOpen, setDictionaryOpen] = createSignal(false)
   const [hold, setHold] = createSignal(false)
@@ -94,10 +96,12 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   let dictionaryButton!: HTMLButtonElement
   let readVersion = 0
   const value = createMemo(() => parseTerminalValue(draft()))
-  const disabled = () => props.disabled || pending() || !status()
+  const disabled = () => props.disabled || pending() || (!unavailable() && !status())
   const holding = () => Boolean(status()?.setting?.scopes)
   const canReload = () => Boolean(applied() && applied() === value() && bothMatch(status()?.cookies ?? [], applied()))
   const readings = createMemo(() => {
+    if (unavailable())
+      return '仅转转页可用'
     const current = status()
     if (!current)
       return readError() ? '读取失败' : '读取中…'
@@ -108,11 +112,21 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   })
 
   async function refreshStatus(): Promise<void> {
+    if (props.tabId === undefined)
+      return
     const version = ++readVersion
     try {
       const tab = await getTerminalTab(props.tabId)
-      if (!tab)
-        throw new Error('无法定位当前页面的 Cookie 容器')
+      if (version !== readVersion)
+        return
+      setUnsupportedTab(!tab)
+      if (!tab) {
+        setStatus()
+        setReadError('')
+        setApplied('')
+        setHold(false)
+        return
+      }
       const next = await readTerminalStatus(tab)
       if (version !== readVersion)
         return
@@ -135,10 +149,18 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
     }
     catch (error) {
       if (version === readVersion) {
+        setUnsupportedTab(false)
         setStatus()
         setReadError(error instanceof Error ? error.message : '读取 T 值失败')
       }
     }
+  }
+
+  function requireTerminalPage(): boolean {
+    if (!unavailable())
+      return true
+    setActionError('请在 zhuanzhuan.com 页面操作 T 值')
+    return false
   }
 
   async function perform(command: TerminalCommand): Promise<void> {
@@ -177,6 +199,8 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   }
 
   onMount(() => {
+    if (props.tabId === undefined)
+      return
     const onCookieChange: Parameters<typeof browser.cookies.onChanged.addListener>[0] = (change) => {
       if (status()?.tab.storeId === change.cookie.storeId && isTerminalCookieChange(change))
         void refreshStatus()
@@ -272,26 +296,50 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
         </Show>
         <div class="flex items-center justify-between gap-2">
           <label class="flex cursor-pointer items-center gap-2">
-            <input type="checkbox" role="switch" class="toggle toggle-primary toggle-sm" checked={hold()} disabled={disabled()} onChange={event => changeHold(event.currentTarget.checked)} />
+            <input
+              type="checkbox"
+              role="switch"
+              class="toggle toggle-primary toggle-sm"
+              checked={hold()}
+              disabled={disabled()}
+              onChange={(event) => {
+                if (requireTerminalPage())
+                  changeHold(event.currentTarget.checked)
+                else
+                  event.currentTarget.checked = false
+              }}
+            />
             持续保持
           </label>
           <button
             type="button"
             class="btn btn-primary btn-sm"
-            disabled={disabled() || !value()}
+            disabled={disabled() || (!unavailable() && !value())}
             onClick={() => {
               const target = value()
-              if (target)
+              if (requireTerminalPage() && target)
                 void perform({ action: 'apply', value: target, hold: hold() })
             }}
           >
             {hold() && !holding() ? '应用并保持' : '应用'}
           </button>
         </div>
-        <Show when={canReload()}>
+        <Show when={unavailable() || canReload()}>
           <div class="flex items-center justify-between gap-2 text-xs">
-            <span role="status" class="text-success">{`已应用 ${applied()}`}</span>
-            <button type="button" class="btn btn-ghost btn-xs" disabled={disabled()} onClick={() => void perform({ action: 'reload', value: applied() })}>刷新当前页</button>
+            <Show when={canReload()}>
+              <span role="status" class="text-success">{`已应用 ${applied()}`}</span>
+            </Show>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              disabled={disabled()}
+              onClick={() => {
+                if (requireTerminalPage())
+                  void perform({ action: 'reload', value: applied() })
+              }}
+            >
+              刷新当前页
+            </button>
           </div>
         </Show>
         <Show when={actionError()}><p role="alert" class="text-xs text-error">{actionError()}</p></Show>

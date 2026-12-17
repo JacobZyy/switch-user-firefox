@@ -58,10 +58,11 @@ export async function getTab(tabId: number): Promise<ActiveTab | null> {
   }
 }
 
-export async function openAddPage(targetTabId: number): Promise<void> {
+export async function openAddPage(targetTabId?: number): Promise<void> {
   const url = new URL(browser.runtime.getURL('/popup.html'))
   url.searchParams.set('view', 'add')
-  url.searchParams.set('targetTabId', String(targetTabId))
+  if (targetTabId !== undefined)
+    url.searchParams.set('targetTabId', String(targetTabId))
   await browser.tabs.create({ url: url.href })
 }
 

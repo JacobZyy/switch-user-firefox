@@ -60,6 +60,11 @@ export type PopupSnapshot
   = | {
     supported: false
     reason: string
+    targetTabId?: number
+    accounts: Account[]
+    currentUid: null
+    externalSession: ExternalSessionSummary | null
+    expiredSessionCleared: false
   }
   | {
     supported: true
@@ -276,14 +281,16 @@ async function saveAccounts(accounts: Record<string, Account>): Promise<void> {
   await writeUsersRaw(accounts)
 }
 
-async function loadExternalSession(now = Date.now()): Promise<StoredExternalSession | null> {
+async function loadExternalSession(cleanup = true): Promise<StoredExternalSession | null> {
+  const now = Date.now()
   const session = normalizeExternalSession(await readExternalSessionRaw())
   if (
     !session
     || session.sessionExpiresAt <= now
     || (session.uidExpiresAt !== undefined && session.uidExpiresAt <= now)
   ) {
-    await removeExternalSessionRaw()
+    if (cleanup)
+      await removeExternalSessionRaw()
     return null
   }
 
@@ -326,13 +333,8 @@ async function getSupportedTab(targetTabId?: number): Promise<SupportedTab | nul
 async function requireSupportedTab(targetTabId?: number): Promise<SupportedTab> {
   const supportedTab = await getSupportedTab(targetTabId)
   if (!supportedTab)
-    throw new Error('请在转转页面使用此插件')
+    throw new Error('请先打开 zhuanzhuan.com 页面，再操作登录会话')
   return supportedTab
-}
-
-async function revalidateExplicitTarget(targetTabId?: number): Promise<void> {
-  if (targetTabId !== undefined)
-    await requireSupportedTab(targetTabId)
 }
 
 async function lookupIdentity(query: {
@@ -383,19 +385,26 @@ async function clearSessionForTab(tab: ActiveTab): Promise<void> {
 }
 
 export async function initializePopup(targetTabId?: number): Promise<PopupSnapshot> {
+  await migrateLegacyStorage()
+  const accounts = await loadAccounts()
   const supportedTab = await getSupportedTab(targetTabId)
+  const session = await loadExternalSession(Boolean(supportedTab))
+  let externalSession = session
+    ? { uid: session.uidMarker, expiresAt: session.sessionExpiresAt }
+    : null
   if (!supportedTab) {
     return {
       supported: false,
       reason: '请先打开 zhuanzhuan.com 页面，再使用用户切换。',
+      accounts: sortedAccounts(accounts),
+      currentUid: null,
+      externalSession,
+      expiredSessionCleared: false,
     }
   }
 
-  await migrateLegacyStorage()
-  const accounts = await loadAccounts()
   const cookies = await readLoginCookies(supportedTab.tab.url)
   let currentUid = cookies.session ? parsePpuUid(cookies.session.value) : null
-  let externalSession = await loadExternalSession()
   let expiredSessionCleared = false
 
   const currentAccount = currentUid ? accounts[currentUid] : undefined
@@ -415,9 +424,7 @@ export async function initializePopup(targetTabId?: number): Promise<PopupSnapsh
     hostname: supportedTab.hostname,
     accounts: sortedAccounts(accounts),
     currentUid,
-    externalSession: externalSession
-      ? { uid: externalSession.uidMarker, expiresAt: externalSession.sessionExpiresAt }
-      : null,
+    externalSession,
     expiredSessionCleared,
   }
 }
@@ -441,9 +448,8 @@ function accountFromIdentity(
 
 export async function addAccounts(
   input: AddAccountsInput,
-  targetTabId?: number,
+  _targetTabId?: number,
 ): Promise<AddAccountsResult> {
-  await requireSupportedTab(targetTabId)
   const uidInput = input.uidInput.trim()
   const nickname = input.nickname.trim()
   if (!uidInput && !nickname)
@@ -461,17 +467,14 @@ export async function addAccounts(
 
     for (const uid of uids) {
       try {
-        await revalidateExplicitTarget(targetTabId)
         const identity = await lookupIdentity({ uid })
         const account = accountFromIdentity(identity, false, Date.now())
         const nextAccounts = { ...accounts, [account.uid]: account }
-        await revalidateExplicitTarget(targetTabId)
         await saveAccounts(nextAccounts)
         accounts = nextAccounts
         added.push(account)
       }
       catch {
-        await revalidateExplicitTarget(targetTabId)
         failed += 1
       }
     }
@@ -479,14 +482,12 @@ export async function addAccounts(
     return { added, failed }
   }
 
-  await revalidateExplicitTarget(targetTabId)
   const identity = await lookupIdentity({
     uid: uidInput || undefined,
     nickname: nickname || undefined,
   })
   const account = accountFromIdentity(identity, input.resident, Date.now())
   accounts[account.uid] = account
-  await revalidateExplicitTarget(targetTabId)
   await saveAccounts(accounts)
   return { added: [account], failed: 0 }
 }
@@ -577,7 +578,6 @@ export async function restoreExternalSession(targetTabId?: number): Promise<void
 }
 
 export async function deleteAccount(uid: string): Promise<void> {
-  await requireSupportedTab()
   const accounts = await loadAccounts()
   delete accounts[uid]
   await saveAccounts(accounts)
@@ -618,8 +618,7 @@ export function parseImportedAccounts(text: string): Account[] {
   })
 }
 
-export async function importAccounts(text: string, targetTabId?: number): Promise<number> {
-  await requireSupportedTab(targetTabId)
+export async function importAccounts(text: string, _targetTabId?: number): Promise<number> {
   const imported = parseImportedAccounts(text)
   const accounts = await loadAccounts()
   let importedCount = 0
@@ -631,7 +630,6 @@ export async function importAccounts(text: string, targetTabId?: number): Promis
     importedCount += 1
   }
 
-  await revalidateExplicitTarget(targetTabId)
   await saveAccounts(accounts)
   return importedCount
 }

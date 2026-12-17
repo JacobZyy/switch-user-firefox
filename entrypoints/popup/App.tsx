@@ -21,8 +21,6 @@ interface AppProps {
   targetTabId?: number
 }
 
-type SupportedSnapshot = Extract<PopupSnapshot, { supported: true }>
-
 interface Notice {
   kind: 'success' | 'warning'
   message: string
@@ -42,8 +40,7 @@ function accountName(account: Account): string {
 
 export default function App(props: AppProps) {
   const [loading, setLoading] = createSignal(true)
-  const [snapshot, setSnapshot] = createSignal<SupportedSnapshot>()
-  const [unsupportedReason, setUnsupportedReason] = createSignal<string>()
+  const [snapshot, setSnapshot] = createSignal<PopupSnapshot>()
   const [error, setError] = createSignal<string>()
   const [notice, setNotice] = createSignal<Notice>()
   const [pending, setPending] = createSignal<string>()
@@ -82,33 +79,15 @@ export default function App(props: AppProps) {
 
   async function refreshSnapshot(currentTargetTabId: number | undefined): Promise<void> {
     const next = await initializePopup(currentTargetTabId)
-    if (next.supported) {
-      setSnapshot(next)
-      setUnsupportedReason()
-      if (next.expiredSessionCleared) {
-        showNotice({
-          kind: 'warning',
-          message: '过期登录已清除',
-        })
-      }
-      return
-    }
-
-    setSnapshot()
-    setUnsupportedReason(next.reason)
+    setSnapshot(next)
+    if (next.expiredSessionCleared)
+      showNotice({ kind: 'warning', message: '过期登录已清除' })
   }
 
   async function initialize(): Promise<void> {
     const currentTargetTabId = targetTabId()
     setLoading(true)
     setError()
-    if (props.surface === 'add' && currentTargetTabId === undefined) {
-      setSnapshot()
-      setUnsupportedReason('目标转转页面无效，请从 popup 重新打开添加账号。')
-      setLoading(false)
-      return
-    }
-
     try {
       await refreshSnapshot(currentTargetTabId)
     }
@@ -194,7 +173,18 @@ export default function App(props: AppProps) {
     )
   }
 
+  function requireLoginPage(): boolean {
+    if (snapshot()?.supported)
+      return true
+
+    showNotice({ kind: 'warning', message: '请在 zhuanzhuan.com 页面打开插件后操作登录会话' })
+    return false
+  }
+
   async function handleSwitch(account: Account): Promise<void> {
+    if (!requireLoginPage())
+      return
+
     await perform(
       `switch:${account.uid}`,
       () => switchAccount(account.uid),
@@ -230,6 +220,9 @@ export default function App(props: AppProps) {
   }
 
   async function handleClear(): Promise<void> {
+    if (!requireLoginPage())
+      return
+
     const currentTargetTabId = targetTabId()
     await perform(
       'clear',
@@ -242,6 +235,9 @@ export default function App(props: AppProps) {
   }
 
   async function handleRestore(): Promise<void> {
+    if (!requireLoginPage())
+      return
+
     const currentTargetTabId = targetTabId()
     await perform(
       'restore',
@@ -319,7 +315,7 @@ export default function App(props: AppProps) {
               <button
                 type="button"
                 class="btn btn-primary btn-sm"
-                disabled={loading() || unsupportedReason() !== undefined || controlsLocked()}
+                disabled={loading() || !snapshot() || controlsLocked()}
                 onClick={() => void handleOpenAddPage()}
               >
                 <Show when={pending() === 'open-add'}>
@@ -344,15 +340,7 @@ export default function App(props: AppProps) {
               </section>
             </Show>
 
-            <Show when={!loading() && unsupportedReason()}>
-              <section class="flex flex-1 items-center px-3 py-5">
-                <div role="alert" class="alert alert-info alert-soft text-sm">
-                  <span>{unsupportedReason()}</span>
-                </div>
-              </section>
-            </Show>
-
-            <Show when={!loading() && !unsupportedReason() && snapshot()} keyed>
+            <Show when={!loading() && snapshot()} keyed>
               {state => (
                 <>
                   <div class="border-b border-base-300 p-3">
@@ -504,7 +492,7 @@ export default function App(props: AppProps) {
               )}
             </Show>
 
-            <Show when={!loading() && !unsupportedReason() && !snapshot()}>
+            <Show when={!loading() && !snapshot()}>
               <section class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                 <p class="text-sm text-base-content/60">无法读取账号</p>
                 <button type="button" class="btn btn-sm" onClick={() => void initialize()}>重试</button>
@@ -531,13 +519,7 @@ export default function App(props: AppProps) {
             </section>
           </Show>
 
-          <Show when={!loading() && unsupportedReason()}>
-            <div role="alert" class="alert alert-info alert-soft text-sm">
-              <span>{unsupportedReason()}</span>
-            </div>
-          </Show>
-
-          <Show when={!loading() && !unsupportedReason() && snapshot()} keyed>
+          <Show when={!loading() && snapshot()} keyed>
             {state => (
               <>
                 <form class="card card-border bg-base-100" onSubmit={event => void handleAdd(event)}>
@@ -624,7 +606,7 @@ export default function App(props: AppProps) {
                     <button type="button" class="btn btn-sm" disabled={controlsLocked() || state.accounts.length === 0} onClick={() => void handleExport()}>
                       导出
                     </button>
-                    <button type="button" class="btn btn-sm" disabled={controlsLocked() || state.currentUid === null} onClick={() => void handleClear()}>
+                    <button type="button" class="btn btn-sm" disabled={controlsLocked() || (state.supported && state.currentUid === null)} onClick={() => void handleClear()}>
                       清除登录
                     </button>
                     <Show when={state.externalSession}>
@@ -638,7 +620,7 @@ export default function App(props: AppProps) {
             )}
           </Show>
 
-          <Show when={!loading() && !unsupportedReason() && !snapshot()}>
+          <Show when={!loading() && !snapshot()}>
             <section class="flex min-h-64 flex-col items-center justify-center gap-3 text-center">
               <p class="text-sm text-base-content/60">无法读取账号</p>
               <button type="button" class="btn btn-sm" onClick={() => void initialize()}>重试</button>
@@ -649,7 +631,7 @@ export default function App(props: AppProps) {
 
       <Show when={notice()} keyed>
         {currentNotice => (
-          <div class="toast toast-center toast-bottom z-50 pb-3" aria-live="polite">
+          <div class="pointer-events-none toast toast-center toast-bottom z-50 pb-3" aria-live="polite">
             <div
               class="alert py-2 text-sm shadow-lg"
               classList={{
