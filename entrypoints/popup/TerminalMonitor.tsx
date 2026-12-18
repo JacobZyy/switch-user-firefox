@@ -2,7 +2,7 @@ import type { TerminalCommand, TerminalStatus } from '../../terminal/monitor'
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { browser } from 'wxt/browser'
 import { findTerminalType, parseTerminalValue, searchTerminalTypes } from '../../terminal/dictionary'
-import { bothMatch, getTerminalTab, isTerminalCookieChange, readTerminalStatus, sendTerminalCommand, settingsKey, terminalNames } from '../../terminal/monitor'
+import { getTerminalTab, isTerminalCookieChange, readTerminalStatus, sendTerminalCommand, settingsKey, terminalNames } from '../../terminal/monitor'
 
 interface TerminalMonitorProps {
   tabId?: number
@@ -87,18 +87,16 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   const unavailable = () => props.tabId === undefined || unsupportedTab()
   const [draft, setDraft] = createSignal('')
   const [dictionaryOpen, setDictionaryOpen] = createSignal(false)
-  const [hold, setHold] = createSignal(false)
   const [pending, setPending] = createSignal(false)
   const [readError, setReadError] = createSignal('')
   const [actionError, setActionError] = createSignal('')
-  const [applied, setApplied] = createSignal('')
+  const [notice, setNotice] = createSignal('')
   let valueInput!: HTMLInputElement
   let dictionaryButton!: HTMLButtonElement
   let readVersion = 0
   const value = createMemo(() => parseTerminalValue(draft()))
   const disabled = () => props.disabled || pending() || (!unavailable() && !status())
   const holding = () => Boolean(status()?.setting?.scopes)
-  const canReload = () => Boolean(applied() && applied() === value() && bothMatch(status()?.cookies ?? [], applied()))
   const readings = createMemo(() => {
     if (unavailable())
       return '仅转转页可用'
@@ -123,8 +121,7 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
       if (!tab) {
         setStatus()
         setReadError('')
-        setApplied('')
-        setHold(false)
+        setNotice('')
         return
       }
       const next = await readTerminalStatus(tab)
@@ -133,16 +130,12 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
       const old = status()
       if (old?.tab.url.origin !== tab.url.origin || old.tab.storeId !== tab.storeId) {
         setDraft(next.suggested ?? next.cookies[0]?.value ?? '')
-        setHold(Boolean(next.setting?.scopes))
-        setApplied('')
+        setNotice('')
         setActionError('')
         setDictionaryOpen(false)
       }
-      else {
-        if (old.suggested !== next.suggested && draft() === old.suggested)
-          setDraft(next.suggested ?? '')
-        if (Boolean(old.setting?.scopes) !== Boolean(next.setting?.scopes))
-          setHold(Boolean(next.setting?.scopes))
+      else if (old.suggested !== next.suggested && draft() === old.suggested) {
+        setDraft(next.suggested ?? '')
       }
       setStatus(next)
       setReadError('')
@@ -170,15 +163,17 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
     setPending(true)
     setDictionaryOpen(false)
     setActionError('')
-    setApplied('')
     try {
       await sendTerminalCommand(current.tab, command)
       if (command.action === 'apply')
-        setApplied(command.value)
+        setNotice(`已应用 ${command.value}`)
+      else if (command.action === 'release')
+        setNotice('已停止保持，后续 T 值由网页决定')
+      else
+        setNotice('')
     }
     catch (error) {
       setActionError(error instanceof Error ? error.message : 'T 值操作失败')
-      setHold(Boolean(current.setting?.scopes))
     }
     finally {
       await refreshStatus()
@@ -186,16 +181,12 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
     }
   }
 
-  function changeHold(checked: boolean): void {
-    setHold(checked)
-    const current = status()
+  const applyDisabled = () => disabled() || (!unavailable() && !value())
+
+  function apply(hold: boolean): void {
     const target = value()
-    if (!checked && holding()) {
-      void perform({ action: 'release' })
-    }
-    else if (checked && current && target && (current.setting?.value === target || bothMatch(current.cookies, target))) {
-      void perform({ action: 'apply', hold: true, value: target })
-    }
+    if (requireTerminalPage() && target)
+      void perform({ action: 'apply', value: target, hold })
   }
 
   onMount(() => {
@@ -229,10 +220,10 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   return (
     <details class="collapse collapse-arrow shrink-0 rounded-none border-b border-base-300 bg-base-100">
       <summary class="collapse-title flex min-h-0 items-center gap-2 py-2 pr-9 pl-3 text-sm">
-        <span class="shrink-0 font-medium">当前 T 值</span>
+        <span class="shrink-0 font-medium">页面 Cookie T 值</span>
         <span class="data-type truncate text-xs text-base-content/65" title={readings()}>{readings()}</span>
         <Show when={holding()}>
-          <span class="ml-auto shrink-0 text-xs text-primary">{`保持 ${status()?.setting?.value}`}</span>
+          <span class="ml-auto shrink-0 text-xs text-primary">{`正在保持 ${status()?.setting?.value}`}</span>
         </Show>
       </summary>
       <div class="collapse-content max-h-80 space-y-2 overflow-y-auto px-3 text-sm">
@@ -243,7 +234,10 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
           </div>
         </Show>
         <div class="space-y-1">
-          <label for="terminal-value" class="text-xs font-medium">目标 T 值</label>
+          <label for="terminal-value" class="text-xs font-medium">待应用 T 值</label>
+          <Show when={status()?.suggested}>
+            <span class="ml-2 text-xs text-base-content/65">{`上次保存的建议值 ${status()?.suggested}`}</span>
+          </Show>
           <div class="flex gap-2">
             <input
               ref={valueInput}
@@ -257,7 +251,6 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
               disabled={disabled()}
               onInput={(event) => {
                 setDraft(event.currentTarget.value)
-                setApplied('')
                 setActionError('')
               }}
             />
@@ -287,7 +280,6 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
             }}
             onPick={(picked) => {
               setDraft(picked)
-              setApplied('')
               setActionError('')
               setDictionaryOpen(false)
               valueInput.focus()
@@ -295,47 +287,39 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
           />
         </Show>
         <div class="flex items-center justify-between gap-2">
-          <label class="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              role="switch"
-              class="toggle toggle-primary toggle-sm"
-              checked={hold()}
-              disabled={disabled()}
-              onChange={(event) => {
-                if (requireTerminalPage())
-                  changeHold(event.currentTarget.checked)
-                else
-                  event.currentTarget.checked = false
-              }}
-            />
-            持续保持
-          </label>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            disabled={disabled() || (!unavailable() && !value())}
-            onClick={() => {
-              const target = value()
-              if (requireTerminalPage() && target)
-                void perform({ action: 'apply', value: target, hold: hold() })
-            }}
+          <Show
+            when={holding()}
+            fallback={(
+              <>
+                <button type="button" class="btn btn-soft btn-sm" disabled={applyDisabled()} onClick={() => apply(false)}>应用一次</button>
+                <button type="button" class="btn btn-primary btn-sm" disabled={applyDisabled()} onClick={() => apply(true)}>应用并保持</button>
+              </>
+            )}
           >
-            {hold() && !holding() ? '应用并保持' : '应用'}
-          </button>
+            <span class="text-xs text-base-content/65">更换 T 值前请先停止保持</span>
+            <button
+              type="button"
+              class="btn btn-soft btn-sm"
+              disabled={disabled()}
+              onClick={() => {
+                if (requireTerminalPage())
+                  void perform({ action: 'release' })
+              }}
+            >
+              停止保持
+            </button>
+          </Show>
         </div>
-        <Show when={unavailable() || canReload()}>
+        <Show when={unavailable() || notice()}>
           <div class="flex items-center justify-between gap-2 text-xs">
-            <Show when={canReload()}>
-              <span role="status" class="text-success">{`已应用 ${applied()}`}</span>
-            </Show>
+            <span role="status" class="text-success">{notice()}</span>
             <button
               type="button"
               class="btn btn-ghost btn-xs"
               disabled={disabled()}
               onClick={() => {
                 if (requireTerminalPage())
-                  void perform({ action: 'reload', value: applied() })
+                  void perform({ action: 'reload' })
               }}
             >
               刷新当前页

@@ -121,7 +121,9 @@ async function check(): Promise<void> {
   await changed(put({ ...existing, name: 't', value: '25' }))
   await restoreTerminalTab(10)
   assert.equal((await readTerminalCookies(tab.url, firstStore))[0]?.value, '25', 'A one-time apply stops after writing')
-  await assert.rejects(command({ action: 'reload', value: '190' }), /重新应用/)
+  await command({ action: 'reload', value: '190' })
+  assert.deepEqual(reloads.splice(0), [10], 'Reload after the page rewrites t')
+  assert.equal((await readTerminalCookies(tab.url, firstStore))[0]?.value, '25')
 
   await command({ action: 'apply', value: '190', hold: true })
   const shadow = { url: origin, path: '/app', name: 't', value: '25' }
@@ -144,6 +146,10 @@ async function check(): Promise<void> {
   await command({ action: 'reload', value: '999999' })
   assert.deepEqual(reloads, [10], 'Only an explicit request should reload')
   await command({ action: 'release' })
+  await assertPair('999999')
+  assert.equal((await readTerminalStatus(tab)).setting?.scopes, undefined)
+  await command({ action: 'reload' })
+  assert.deepEqual(reloads, [10, 10], 'Reload after stopping hold')
   await changed(put({ ...existing, name: 'zz_t', value: '25' }))
   assert.equal((await readTerminalCookies(tab.url, firstStore)).find(cookie => cookie.name === 'zz_t')?.value, '25')
 
@@ -158,6 +164,9 @@ async function check(): Promise<void> {
   await command({ action: 'release' }, 20)
   for (const name of ['t', 'zz_t'])
     put({ url: origin, storeId: secondStore, name, expirationDate: 1 })
+  await command({ action: 'reload' }, 20)
+  assert.deepEqual(reloads, [10, 10, 20])
+  assert.deepEqual(await readTerminalCookies(other.url, secondStore), [])
   await command({ action: 'apply', value: '190', hold: false }, 20)
   await assertPair('190', other)
   put({ url: origin, storeId: secondStore, name: 't', expirationDate: 1 })
@@ -166,6 +175,12 @@ async function check(): Promise<void> {
   assert(writes.every(name => name === 't' || name === 'zz_t'))
   assert([...jar.values()].filter(cookie => ['PPU', 'uid', 'T'].includes(cookie.name)).every(cookie => cookie.value === 'untouched'))
   await assert.rejects(handleTerminalCommand({ type: 'terminal-control', tabId: 30, origin, storeId: firstStore, command: { action: 'apply', hold: true, value: '15' } }), /页面或容器/)
+  const reload: TerminalRequest = { type: 'terminal-control', tabId: 10, origin, storeId: firstStore, command: { action: 'reload' } }
+  await assert.rejects(handleTerminalCommand({ ...reload, origin: sibling }), /页面或容器/)
+  await assert.rejects(handleTerminalCommand({ ...reload, storeId: secondStore }), /页面或容器/)
+  tabs.set(10, 'https://fakezhuanzhuan.com')
+  await assert.rejects(command({ action: 'reload' }), /页面或容器/)
+  assert.deepEqual(reloads, [10, 10, 20], 'Reject mismatched origins, containers and unsupported domains')
 }
 
 void check()

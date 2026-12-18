@@ -120,6 +120,11 @@ export async function handleTerminalCommand({ tabId, origin, storeId, command }:
   if (!tab || tab.url.origin !== origin || tab.storeId !== storeId)
     throw new Error('页面或容器已变更，请重新打开扩展')
 
+  if (command.action === 'reload') {
+    await browser.tabs.reload(tabId)
+    return
+  }
+
   const settings = await readSettings(storeId)
   if (command.action === 'release') {
     await saveSettings(storeId, settings.map(site => site.origin === origin ? release(site) : site))
@@ -129,12 +134,6 @@ export async function handleTerminalCommand({ tabId, origin, storeId, command }:
   if (value === undefined)
     throw new Error('请输入数字 T 值')
 
-  if (command.action === 'reload') {
-    if (settings.find(site => site.origin === origin)?.value !== value || !bothMatch(await readTerminalCookies(tab.url, storeId), value))
-      throw new Error('当前 Cookie 已变化，请重新应用后刷新')
-    await browser.tabs.reload(tabId)
-    return
-  }
   await apply(tab, value, command.hold, settings)
 }
 

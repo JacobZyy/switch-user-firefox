@@ -29,7 +29,7 @@ export interface TerminalStatus {
   suggested?: string
 }
 
-export type TerminalCommand = { action: 'apply', value: string, hold: boolean } | { action: 'release' } | { action: 'reload', value: string }
+export type TerminalCommand = { action: 'apply', value: string, hold: boolean } | { action: 'release' } | { action: 'reload', value?: string }
 
 export interface TerminalRequest {
   type: 'terminal-control'
