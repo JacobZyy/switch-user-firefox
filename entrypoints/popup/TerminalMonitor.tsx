@@ -96,7 +96,11 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
   let readVersion = 0
   const value = createMemo(() => parseTerminalValue(draft()))
   const disabled = () => props.disabled || pending() || (!unavailable() && !status())
-  const holding = () => Boolean(status()?.setting?.scopes)
+  const holding = () => Boolean(status()?.hold)
+  const sharedOrigin = () => {
+    const current = status()
+    return current?.hold && current.hold.origin !== current.tab.url.origin ? current.hold.origin : undefined
+  }
   const readings = createMemo(() => {
     if (unavailable())
       return '仅转转页可用'
@@ -223,7 +227,7 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
         <span class="shrink-0 font-medium">页面 Cookie T 值</span>
         <span class="data-type truncate text-xs text-base-content/65" title={readings()}>{readings()}</span>
         <Show when={holding()}>
-          <span class="ml-auto shrink-0 text-xs text-primary">{`正在保持 ${status()?.setting?.value}`}</span>
+          <span class="ml-auto shrink-0 text-xs text-primary">{`正在保持 ${status()?.hold?.value}`}</span>
         </Show>
       </summary>
       <div class="collapse-content max-h-80 space-y-2 overflow-y-auto px-3 text-sm">
@@ -286,6 +290,13 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
             }}
           />
         </Show>
+        <Show when={sharedOrigin()}>
+          {origin => (
+            <p class="text-xs break-all text-base-content/65">
+              {`共享保持来自 ${origin()}。在此停止也会停止来源页及其他共享页面的这项保持。`}
+            </p>
+          )}
+        </Show>
         <div class="flex items-center justify-between gap-2">
           <Show
             when={holding()}
@@ -310,22 +321,22 @@ export default function TerminalMonitor(props: TerminalMonitorProps) {
             </button>
           </Show>
         </div>
-        <Show when={unavailable() || notice()}>
-          <div class="flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center justify-end gap-2 text-xs">
+          <Show when={notice()}>
             <span role="status" class="text-success">{notice()}</span>
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs"
-              disabled={disabled()}
-              onClick={() => {
-                if (requireTerminalPage())
-                  void perform({ action: 'reload' })
-              }}
-            >
-              刷新当前页
-            </button>
-          </div>
-        </Show>
+          </Show>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs ml-auto"
+            disabled={disabled()}
+            onClick={() => {
+              if (requireTerminalPage())
+                void perform({ action: 'reload' })
+            }}
+          >
+            刷新当前页
+          </button>
+        </div>
         <Show when={actionError()}><p role="alert" class="text-xs text-error">{actionError()}</p></Show>
       </div>
     </details>

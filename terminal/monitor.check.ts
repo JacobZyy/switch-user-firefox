@@ -7,7 +7,7 @@ const firstStore = 'firefox-container-1'
 const secondStore = 'firefox-container-2'
 const origin = 'https://qa.zhuanzhuan.com'
 const sibling = 'https://other.zhuanzhuan.com'
-const tabs = new Map([[10, origin], [20, origin], [30, sibling]])
+const tabs = new Map([[10, origin], [20, origin], [30, sibling], [40, 'https://local.zhuanzhuan.com'], [50, 'https://path.zhuanzhuan.com']])
 const settings = new Map<string, unknown>()
 const jar = new Map<string, Cookie>()
 const writes: string[] = []
@@ -51,11 +51,11 @@ Object.assign(globalThis, {
   browser: {
     runtime: { id: 'terminal-control-check' },
     tabs: {
-      get: (id: number) => ({ id, url: `${tabs.get(id)}/app/page` }),
+      get: (id: number) => ({ id, url: tabs.get(id) + (id === 50 ? '/application/page' : '/app/page') }),
       reload: (id: number) => reloads.push(id),
     },
     cookies: {
-      getAllCookieStores: () => [{ id: firstStore, tabIds: [10, 30] }, { id: secondStore, tabIds: [20] }],
+      getAllCookieStores: () => [{ id: firstStore, tabIds: [10, 30, 40, 50] }, { id: secondStore, tabIds: [20] }],
       getAll: visible,
       set: (details: Browser.cookies.SetDetails) => {
         writes.push(details.name!)
@@ -178,6 +178,65 @@ async function check(): Promise<void> {
   const reload: TerminalRequest = { type: 'terminal-control', tabId: 10, origin, storeId: firstStore, command: { action: 'reload' } }
   await assert.rejects(handleTerminalCommand({ ...reload, origin: sibling }), /页面或容器/)
   await assert.rejects(handleTerminalCommand({ ...reload, storeId: secondStore }), /页面或容器/)
+  jar.clear()
+  settings.clear()
+  const peer = (await getTerminalTab(30))!
+  const local = (await getTerminalTab(40))!
+  const differentPath = (await getTerminalTab(50))!
+  const hold = { action: 'apply', value: '190', hold: true } as const
+  await command(hold, 40)
+  put({ ...existing, path: '/application', name: 't', value: '190' })
+  await command(hold, 50)
+  put({ ...existing, storeId: secondStore, name: 't', value: '190' })
+  await command(hold, 20)
+  put({ ...existing, name: 't', value: '190' })
+  await command({ ...hold, hold: false })
+  assert.equal((await readTerminalStatus(tab)).hold, undefined, 'Equal values and unrelated holds do not enable holding')
+
+  await command({ ...hold, value: '15' }, 30)
+  const shared = await readTerminalStatus(tab)
+  assert.equal(shared.hold?.origin, sibling)
+  assert.equal(shared.hold?.value, '15')
+  assert.equal(shared.suggested, '190')
+  const deleted = ['t', 'zz_t'].map(name => put({ ...existing, name, expirationDate: 1 }))
+  assert.deepEqual(await readTerminalCookies(tab.url, firstStore), [])
+  assert.equal((await readTerminalStatus(tab)).hold?.origin, sibling, 'Saved shared scopes survive temporary deletion')
+  writes.length = 0
+  await command({ action: 'release' })
+  for (const cookie of deleted)
+    await changed(cookie, true)
+  await restoreTerminalTab(30)
+  assert.deepEqual(writes, [])
+  assert.equal((await readTerminalStatus(peer)).hold, undefined)
+  assert.equal((await readTerminalStatus(peer)).suggested, '15')
+  assert.equal((await readTerminalStatus(tab)).suggested, '190')
+
+  put({ ...existing, name: 't', value: '25' })
+  await command(hold)
+  await command(hold, 30)
+  assert((await readTerminalStatus(tab)).setting?.scopes)
+  assert((await readTerminalStatus(peer)).setting?.scopes)
+  const beforeRelease = structuredClone(jar)
+  writes.length = 0
+  await command({ action: 'release' })
+  assert.deepEqual(jar, beforeRelease)
+  for (const page of [tab, peer]) {
+    const status = await readTerminalStatus(page)
+    assert.equal(status.hold, undefined)
+    assert.equal(status.suggested, '190')
+  }
+  await changed(put({ ...existing, name: 't', value: '25' }))
+  await changed(put({ ...existing, name: 'zz_t', expirationDate: 1 }), true)
+  for (const id of [10, 30, 40, 50])
+    await restoreTerminalTab(id)
+  assert.deepEqual(writes, [], 'Neither repairs nor page loads may reclaim released cookies')
+  for (const page of [local, differentPath, other])
+    assert.equal((await readTerminalStatus(page)).hold?.origin, page.url.origin)
+  await changed(put({ url: local.url.href, name: 't', value: '25' }))
+  await changed(put({ ...existing, path: '/application', name: 'zz_t', value: '25' }))
+  await changed(put({ ...existing, storeId: secondStore, name: 't', value: '25' }))
+  assert.deepEqual(writes, ['t', 'zz_t', 't'], 'Unrelated holds still repair their own cookies')
+
   tabs.set(10, 'https://fakezhuanzhuan.com')
   await assert.rejects(command({ action: 'reload' }), /页面或容器/)
   assert.deepEqual(reloads, [10, 10, 20], 'Reject mismatched origins, containers and unsupported domains')

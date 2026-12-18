@@ -1,7 +1,7 @@
 import type { Cookie, CookieChange, CookieScope, SiteSetting, TerminalName, TerminalRequest, TerminalTab } from './monitor.ts'
 import { browser } from 'wxt/browser'
 import { parseTerminalValue } from './dictionary.ts'
-import { bothMatch, getTerminalTab, isTerminalCookieChange, readSettings, readTerminalCookies, settingsKey, terminalNames } from './monitor.ts'
+import { bothMatch, getTerminalTab, holdsTerminalTab, isTerminalCookieChange, pathMatches, readSettings, readTerminalCookies, scopeApplies, settingsKey, terminalNames } from './monitor.ts'
 
 function cookieScope(url: URL, storeId: string, name: TerminalName, cookie?: Cookie): CookieScope {
   const scopeUrl = new URL(url.origin)
@@ -19,18 +19,8 @@ function cookieScope(url: URL, storeId: string, name: TerminalName, cookie?: Coo
   }
 }
 
-function scopeApplies(scope: CookieScope, url: URL): boolean {
-  const domain = scope.domain?.replace(/^\./, '') ?? new URL(scope.url).hostname
-  const hostMatches = url.hostname === domain || (scope.domain !== undefined && url.hostname.endsWith(`.${domain}`))
-  return hostMatches && (!scope.secure || url.protocol === 'https:')
-}
-
-function pathMatches(path: string, url: URL): boolean {
-  return url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`)
-}
-
 function scopeId(scope: CookieScope): string {
-  return JSON.stringify([scope.name, scope.domain ?? new URL(scope.url).hostname, scope.domain === undefined, scope.path])
+  return JSON.stringify([scope.name, scope.domain?.replace(/^\./, '') ?? new URL(scope.url).hostname, scope.domain === undefined, scope.path ?? '/'])
 }
 
 function sameCookie(scope: CookieScope, cookie: Cookie): boolean {
@@ -71,8 +61,17 @@ async function saveSettings(storeId: string, settings: SiteSetting[]): Promise<v
   await browser.storage.local.set({ [settingsKey(storeId)]: settings })
 }
 
+// Keep repairing new local shadows, but never adopt another site's shared
+// cookie just because it becomes visible during a change or a page load.
+function ownsScope(site: SiteSetting, scope: CookieScope): boolean {
+  if (!site.scopes || !scopeApplies(scope, new URL(site.origin)))
+    return false
+  return site.scopes.some(saved => saved.storeId === scope.storeId
+    && (scope.domain === undefined || scopeId(saved) === scopeId(scope)))
+}
+
 function overlaps(setting: SiteSetting, scopes: CookieScope[]): boolean {
-  return Boolean(setting.scopes && scopes.some(scope => scopeApplies(scope, new URL(setting.origin))))
+  return scopes.some(scope => ownsScope(setting, scope))
 }
 
 function release(setting: SiteSetting): SiteSetting {
@@ -127,7 +126,7 @@ export async function handleTerminalCommand({ tabId, origin, storeId, command }:
 
   const settings = await readSettings(storeId)
   if (command.action === 'release') {
-    await saveSettings(storeId, settings.map(site => site.origin === origin ? release(site) : site))
+    await saveSettings(storeId, settings.map(site => holdsTerminalTab(site, tab) ? release(site) : site))
     return
   }
   const value = parseTerminalValue(command.value)
@@ -167,11 +166,12 @@ export async function restoreTerminalTab(tabId: number): Promise<void> {
   if (!tab)
     return
   const settings = await readSettings(tab.storeId)
-  const index = settings.findIndex(site => site.origin === tab.url.origin && site.scopes)
+  const index = settings.findIndex(site => site.origin === tab.url.origin && holdsTerminalTab(site, tab))
   if (index < 0)
     return
   const site = settings[index]!
   const slots = planCookies(tab, await readTerminalCookies(tab.url, tab.storeId), site.scopes)
+    .filter(slot => ownsScope(site, slot.scope))
   const scopes = slots.map(slot => slot.scope)
   if (settings.slice(0, index).some(other => other.value !== site.value && overlaps(other, scopes))) {
     await saveSettings(tab.storeId, settings.map(other => other === site ? release(site) : other))

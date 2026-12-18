@@ -26,6 +26,7 @@ export interface TerminalStatus {
   tab: TerminalTab
   cookies: Cookie[]
   setting?: SiteSetting
+  hold?: SiteSetting
   suggested?: string
 }
 
@@ -78,6 +79,22 @@ export function bothMatch(cookies: Cookie[], value: string): boolean {
     && cookies.every(cookie => cookie.value === value)
 }
 
+export function scopeApplies(scope: CookieScope, url: URL): boolean {
+  const domain = scope.domain?.replace(/^\./, '') ?? new URL(scope.url).hostname
+  const hostMatches = url.hostname === domain || (scope.domain !== undefined && url.hostname.endsWith(`.${domain}`))
+  return hostMatches && (!scope.secure || url.protocol === 'https:')
+}
+
+export function pathMatches(path: string, url: URL): boolean {
+  return url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`)
+}
+
+// A saved scope can be restored even while its cookie is absent.
+export function holdsTerminalTab(site: SiteSetting, tab: TerminalTab): boolean {
+  return Boolean(site.scopes?.some(scope => scope.storeId === tab.storeId
+    && (site.origin === tab.url.origin || (scopeApplies(scope, tab.url) && pathMatches(scope.path ?? '/', tab.url)))))
+}
+
 export async function readTerminalStatus(tab: TerminalTab): Promise<TerminalStatus> {
   const legacyKey = `terminal-monitor:${tab.storeId}:${tab.url.origin}`
   const [cookies, settings, legacy] = await Promise.all([
@@ -86,7 +103,8 @@ export async function readTerminalStatus(tab: TerminalTab): Promise<TerminalStat
     browser.storage.local.get(legacyKey),
   ])
   const setting = settings.find(item => item.origin === tab.url.origin)
-  return { tab, cookies, setting, suggested: setting?.value ?? (typeof legacy[legacyKey] === 'string' ? legacy[legacyKey] : undefined) }
+  const hold = settings.find(site => holdsTerminalTab(site, tab))
+  return { tab, cookies, setting, hold, suggested: setting?.value ?? (typeof legacy[legacyKey] === 'string' ? legacy[legacyKey] : undefined) }
 }
 
 export async function sendTerminalCommand(tab: TerminalTab, command: TerminalCommand): Promise<void> {
